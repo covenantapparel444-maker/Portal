@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { DROP } from "@/lib/drop";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Escena } from "./Experience";
 import type { Sonido } from "./useSonido";
 import { BotonSonido } from "./Iconos";
+import Mesa3D, { type ObjetoMesa } from "./Mesa3D";
 
 type Hoja = "manifiesto" | "caja" | null;
 
@@ -22,75 +22,37 @@ const HOJAS: Record<Exclude<Hoja, null>, { titulo: string; texto: string }> = {
 };
 
 export default function Cuarto({ sonido, ir }: { sonido: Sonido; ir: (e: Escena, ancla?: string) => void }) {
-  const cuarto = useRef<HTMLElement>(null);
-  const indice = useRef<HTMLDivElement>(null);
   const [hoja, setHoja] = useState<Hoja>(null);
+  const [modo, setModo] = useState<"cargando" | "3d" | "lista">("cargando");
+  const [activo, setActivo] = useState<ObjetoMesa | null>(null);
+  const etiquetas = useRef<Record<ObjetoMesa, HTMLElement | null>>({ manifiesto: null, ofrenda: null, caja: null, pluma: null });
 
-  // En pantallas táctiles la luz recorre la mesa sola hasta que la persona la toca.
-  useEffect(() => {
-    const el = cuarto.current;
-    const ix = indice.current;
-    if (!el || !ix || window.matchMedia("(hover: hover)").matches || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    ix.style.setProperty("--radio", "62vw");
-    const t0 = performance.now();
-    let raf = 0;
-    const paso = (t: number) => {
-      const k = ((t - t0) / 7000) % 1;
-      const x = `${30 + Math.sin(k * Math.PI * 2) * 22}%`, y = `${45 + Math.cos(k * Math.PI * 2) * 30}%`;
-      ix.style.setProperty("--lx", x);
-      ix.style.setProperty("--ly", y);
-      raf = requestAnimationFrame(paso);
-    };
-    raf = requestAnimationFrame(paso);
-    return () => cancelAnimationFrame(raf);
-  }, []);
-
-  const mover = (e: React.PointerEvent) => {
-    if (e.pointerType !== "mouse") return; // en celular la luz se mueve sola
-    const el = cuarto.current;
-    const ix = indice.current;
-    if (!el || !ix) return;
-    const r = el.getBoundingClientRect();
-    el.style.setProperty("--lx", `${e.clientX - r.left}px`);
-    el.style.setProperty("--ly", `${e.clientY - r.top}px`);
-    const ri = ix.getBoundingClientRect();
-    ix.style.setProperty("--lx", `${e.clientX - ri.left}px`);
-    ix.style.setProperty("--ly", `${e.clientY - ri.top}px`);
-  };
-
-  const objetos = [
-    { nombre: "El manifiesto", que: "Lo que firmamos y por qué.", accion: () => setHoja("manifiesto") },
-    { nombre: "La ofrenda", que: "GENESIS, la primera pieza del pacto.", accion: () => ir("pieza") },
-    { nombre: "La caja", que: "Lo que llega a tu puerta.", accion: () => setHoja("caja") },
-    { nombre: "La pluma", que: "Elige tu número y firma.", accion: () => ir("pieza", "registro") },
+  const objetos: { id: ObjetoMesa; nombre: string; que: string; accion: () => void }[] = [
+    { id: "manifiesto", nombre: "El manifiesto", que: "Lo que firmamos y por qué.", accion: () => setHoja("manifiesto") },
+    { id: "ofrenda", nombre: "La ofrenda", que: "GENESIS, la primera pieza del pacto.", accion: () => ir("pieza") },
+    { id: "caja", nombre: "La caja", que: "Lo que llega a tu puerta.", accion: () => setHoja("caja") },
+    { id: "pluma", nombre: "La pluma", que: "Elige tu número y firma.", accion: () => ir("pieza", "registro") },
   ];
+  const accion = useRef(objetos);
+  accion.current = objetos;
 
-  const lista = (luz: boolean) => (
-    <ul className={`indice__capa ${luz ? "indice__capa--luz" : "indice__capa--tenue"}`} aria-hidden={!luz}>
-      {objetos.map((o) => (
-        <li key={o.nombre}>
-          {luz ? (
-            <button type="button" className="objeto" onClick={o.accion}>
-              <span className="objeto__nombre">{o.nombre}</span>
-              <span className="objeto__que">{o.que}</span>
-            </button>
-          ) : (
-            <div className="objeto">
-              <span className="objeto__nombre">{o.nombre}</span>
-              <span className="objeto__que">{o.que}</span>
-            </div>
-          )}
-        </li>
-      ))}
-    </ul>
-  );
+  const elegir = useCallback((o: ObjetoMesa) => accion.current.find((x) => x.id === o)?.accion(), []);
+  const listo = useCallback(() => setModo("3d"), []);
+  const falla = useCallback(() => setModo("lista"), []);
+
+  // si en 10 s no hay escena (equipo sin WebGL o muy lento), se muestra la lista
+  useEffect(() => {
+    const id = window.setTimeout(() => setModo((m) => (m === "cargando" ? "lista" : m)), 10000);
+    return () => window.clearTimeout(id);
+  }, []);
 
   const h = hoja ? HOJAS[hoja] : null;
 
   return (
-    <section className="cuarto scene" ref={cuarto} onPointerMove={mover} aria-label="El cuarto del pacto">
-      {DROP.fotoMesa && <div className="cuarto__foto" style={{ backgroundImage: `url(${DROP.fotoMesa})` }} aria-hidden="true" />}
-      <div className="vela-luz" aria-hidden="true" />
+    <section className={`cuarto cuarto--${modo} scene`} aria-label="El cuarto del pacto">
+      {modo !== "lista" && (
+        <Mesa3D etiquetas={etiquetas} manifiesto={HOJAS.manifiesto.texto} onElegir={elegir} onHover={setActivo} onListo={listo} onFalla={falla} />
+      )}
 
       <div className="barra-top">
         <span className="meta">Capítulo 1: The Call</span>
@@ -98,10 +60,17 @@ export default function Cuarto({ sonido, ir }: { sonido: Sonido; ir: (e: Escena,
       </div>
 
       <div className="cuarto__mesa">
-        <div className="indice" ref={indice}>
-          {lista(false)}
-          {lista(true)}
-        </div>
+        <p className="cuarto__pista meta">{modo === "lista" ? "Sobre la mesa" : "Toca un objeto de la mesa"}</p>
+        <ul className="etiquetas">
+          {objetos.map((o) => (
+            <li key={o.id} ref={(n) => { etiquetas.current[o.id] = n; }} className={`etiqueta${activo === o.id ? " etiqueta--activa" : ""}`}>
+              <button type="button" onClick={o.accion} onPointerEnter={() => setActivo(o.id)} onPointerLeave={() => setActivo(null)} onFocus={() => setActivo(o.id)} onBlur={() => setActivo(null)}>
+                <span className="etiqueta__nombre">{o.nombre}</span>
+                <span className="etiqueta__que">{o.que}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
       </div>
 
       <div className="cuarto__pie">

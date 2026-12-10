@@ -1,0 +1,454 @@
+"use client";
+
+import { useEffect, useRef } from "react";
+import type { Mesh, Object3D } from "three";
+
+// El cuarto en 3D: una mesa de madera oscura en un cuarto negro, iluminada por una vela.
+// Sobre la mesa están los cuatro objetos del pacto. Una segunda luz (la tuya) sigue el cursor;
+// en celular recorre la mesa sola y va a donde toques.
+// Los nombres de los objetos son botones HTML que siguen la posición de cada objeto en pantalla.
+
+export type ObjetoMesa = "manifiesto" | "ofrenda" | "caja" | "pluma";
+
+type Props = {
+  etiquetas: React.RefObject<Record<ObjetoMesa, HTMLElement | null>>;
+  manifiesto: string;
+  onElegir: (o: ObjetoMesa) => void;
+  onHover: (o: ObjetoMesa | null) => void;
+  onListo: () => void;
+  onFalla: () => void;
+};
+
+export default function Mesa3D({ etiquetas, manifiesto, onElegir, onHover, onListo, onFalla }: Props) {
+  const host = useRef<HTMLDivElement>(null);
+  const cb = useRef({ onElegir, onHover, onListo, onFalla });
+  cb.current = { onElegir, onHover, onListo, onFalla };
+
+  useEffect(() => {
+    const el = host.current;
+    if (!el) return;
+    let dispose = () => {};
+    let cancelled = false;
+
+    (async () => {
+      const THREE = await import("three");
+      const { GLTFLoader } = await import("three/examples/jsm/loaders/GLTFLoader.js");
+      const { MeshoptDecoder } = await import("three/examples/jsm/libs/meshopt_decoder.module.js");
+      if (cancelled) return;
+
+      let renderer: InstanceType<typeof THREE.WebGLRenderer>;
+      try {
+        renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+      } catch {
+        cb.current.onFalla();
+        return;
+      }
+      const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const tactil = !matchMedia("(hover: hover)").matches;
+      renderer.setPixelRatio(Math.min(devicePixelRatio, tactil ? 1.75 : 2));
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.3;
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.setClearColor(0x000000, 1);
+      el.appendChild(renderer.domElement);
+      const cv = renderer.domElement;
+
+      const scene = new THREE.Scene();
+      scene.fog = new THREE.Fog(0x000000, 6.5, 13);
+      const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 60);
+
+      // entorno tenue para que el cromo y el barniz tengan algo que reflejar
+      const estudio = new THREE.Scene();
+      estudio.background = new THREE.Color(0x000000);
+      const tira = (w: number, h: number, x: number, y: number, z: number, c: number[]) => {
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(c[0], c[1], c[2]), side: THREE.DoubleSide }));
+        m.position.set(x, y, z); m.lookAt(0, 0, 0); estudio.add(m);
+      };
+      tira(6, 1.2, 0, 6, 0, [2.2, 1.6, 1.0]);
+      tira(1, 6, -6, 2, 2, [1.2, 0.9, 0.6]);
+      tira(1, 6, 6, 2, -2, [0.6, 0.5, 0.4]);
+      tira(4, 4, 0, 3, 7, [0.5, 0.4, 0.3]);
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      const envTex = pmrem.fromScene(estudio, 0.04).texture;
+      scene.environment = envTex;
+      scene.environmentIntensity = 0.4;
+
+      const desechables: { dispose: () => void }[] = [];
+      const guardar = <T extends { dispose: () => void }>(x: T) => { desechables.push(x); return x; };
+
+      // ---------- la mesa: madera oscura con veta, hecha en un canvas ----------
+      const veta = document.createElement("canvas");
+      veta.width = 1024; veta.height = 1024;
+      {
+        const g = veta.getContext("2d")!;
+        g.fillStyle = "#1a110b"; g.fillRect(0, 0, 1024, 1024);
+        for (let i = 0; i < 260; i++) {
+          const y0 = Math.random() * 1024, a = 2 + Math.random() * 10, f = 0.002 + Math.random() * 0.006, ph = Math.random() * 6;
+          g.strokeStyle = `rgba(${Math.random() < 0.5 ? "60,38,22" : "8,5,3"},${0.12 + Math.random() * 0.3})`;
+          g.lineWidth = 0.6 + Math.random() * 2.4;
+          g.beginPath();
+          for (let x = 0; x <= 1024; x += 8) g.lineTo(x, y0 + Math.sin(x * f + ph) * a + Math.sin(x * f * 3.1) * a * 0.3);
+          g.stroke();
+        }
+        for (let i = 0; i < 9000; i++) { g.fillStyle = `rgba(0,0,0,${Math.random() * 0.12})`; g.fillRect(Math.random() * 1024, Math.random() * 1024, 2, 1); }
+      }
+      const vetaTex = guardar(new THREE.CanvasTexture(veta));
+      vetaTex.colorSpace = THREE.SRGBColorSpace;
+      vetaTex.wrapS = vetaTex.wrapT = THREE.RepeatWrapping;
+      vetaTex.repeat.set(2, 1.4);
+      vetaTex.anisotropy = 8;
+      const mesa = new THREE.Mesh(
+        guardar(new THREE.BoxGeometry(14, 0.3, 9)),
+        guardar(new THREE.MeshPhysicalMaterial({ map: vetaTex, roughness: 0.55, clearcoat: 0.35, clearcoatRoughness: 0.4 }))
+      );
+      mesa.position.y = -0.15;
+      mesa.receiveShadow = true;
+      scene.add(mesa);
+
+      // ---------- objetos ----------
+      const objetos: Record<ObjetoMesa, InstanceType<typeof THREE.Group>> = {
+        manifiesto: new THREE.Group(), ofrenda: new THREE.Group(), caja: new THREE.Group(), pluma: new THREE.Group(),
+      };
+      const sombra = (o: Object3D) => o.traverse((m) => { if ((m as Mesh).isMesh) { (m as Mesh).castShadow = true; (m as Mesh).receiveShadow = true; } });
+
+      // El manifiesto: una hoja con el texto real, un poco curvada, con el sello rojo encima
+      {
+        const c = document.createElement("canvas");
+        c.width = 720; c.height = 1000;
+        const g = c.getContext("2d")!;
+        const grad = g.createRadialGradient(360, 480, 120, 360, 500, 720);
+        grad.addColorStop(0, "#ece6d8"); grad.addColorStop(1, "#bdb3a0");
+        g.fillStyle = grad; g.fillRect(0, 0, 720, 1000);
+        for (let i = 0; i < 4000; i++) { g.fillStyle = `rgba(90,70,40,${Math.random() * 0.05})`; g.fillRect(Math.random() * 720, Math.random() * 1000, 2, 2); }
+        g.fillStyle = "#1c1814";
+        g.font = "700 46px Georgia, 'Times New Roman', serif";
+        g.textAlign = "center";
+        g.fillText("Nada empieza", 360, 150);
+        g.fillText("sin un pacto.", 360, 205);
+        g.font = "28px Georgia, 'Times New Roman', serif";
+        let y = 300;
+        manifiesto.split("\n").forEach((l) => { if (l) g.fillText(l, 360, y, 640); y += l ? 50 : 34; });
+        g.strokeStyle = "rgba(28,24,20,0.6)"; g.lineWidth = 1.5;
+        g.beginPath(); g.moveTo(220, 880); g.lineTo(500, 880); g.stroke();
+        const t = guardar(new THREE.CanvasTexture(c));
+        t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+        const geo = guardar(new THREE.PlaneGeometry(1.15, 1.6, 24, 24));
+        const p = geo.attributes.position;
+        for (let i = 0; i < p.count; i++) {
+          const x = p.getX(i), yy = p.getY(i);
+          p.setZ(i, Math.pow(Math.abs(x) / 0.575, 3) * 0.035 + Math.pow(Math.max(0, yy - 0.6) / 0.2, 2) * 0.03);
+        }
+        geo.computeVertexNormals();
+        const hoja = new THREE.Mesh(geo, guardar(new THREE.MeshStandardMaterial({ map: t, roughness: 0.92, side: THREE.DoubleSide })));
+        hoja.rotation.x = -Math.PI / 2;
+        hoja.position.y = 0.004;
+        const sello = new THREE.Mesh(
+          guardar(new THREE.CylinderGeometry(0.12, 0.13, 0.035, 40)),
+          guardar(new THREE.MeshPhysicalMaterial({ color: 0x7a0f0f, roughness: 0.35, clearcoat: 0.6 }))
+        );
+        sello.position.set(0.3, 0.02, 0.55);
+        objetos.manifiesto.add(hoja, sello);
+        objetos.manifiesto.rotation.y = 0.12;
+      }
+
+      // La ofrenda: GENESIS, la foto real de la camiseta, extendida sobre la mesa
+      {
+        const t = await new THREE.TextureLoader().loadAsync("/genesis/genesis-front-cut.webp").catch(() => null);
+        if (cancelled) { renderer.dispose(); cv.remove(); return; }
+        if (t) {
+          guardar(t);
+          t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+          const geo = guardar(new THREE.PlaneGeometry(1.9, 1.9, 30, 30));
+          const p = geo.attributes.position;
+          for (let i = 0; i < p.count; i++) {
+            const x = p.getX(i), y = p.getY(i);
+            p.setZ(i, 0.012 * Math.sin(x * 7 + y * 3) + 0.01 * Math.sin(y * 11));
+          }
+          geo.computeVertexNormals();
+          const tee = new THREE.Mesh(geo, guardar(new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.5, roughness: 0.95, side: THREE.DoubleSide })));
+          tee.rotation.x = -Math.PI / 2;
+          tee.position.y = 0.02;
+          tee.castShadow = true;
+          tee.customDepthMaterial = guardar(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: t, alphaTest: 0.5 }));
+          tee.customDistanceMaterial = guardar(new THREE.MeshDistanceMaterial({ map: t, alphaTest: 0.5 }));
+          objetos.ofrenda.add(tee);
+        }
+        objetos.ofrenda.rotation.y = -0.18;
+      }
+
+      // La caja: negra, mate, con el logo en cromo encima
+      const cromo = guardar(new THREE.MeshPhysicalMaterial({ color: 0xf2f2f0, metalness: 1, roughness: 0.18, clearcoat: 0.4 }));
+      {
+        const negro = guardar(new THREE.MeshPhysicalMaterial({ color: 0x0b0b0b, roughness: 0.62, clearcoat: 0.15, clearcoatRoughness: 0.6 }));
+        const base = new THREE.Mesh(guardar(new THREE.BoxGeometry(1.25, 0.34, 0.95)), negro);
+        base.position.y = 0.17;
+        const tapa = new THREE.Mesh(guardar(new THREE.BoxGeometry(1.29, 0.12, 0.99)), negro);
+        tapa.position.y = 0.4;
+        objetos.caja.add(base, tapa);
+        objetos.caja.rotation.y = -0.22;
+        const loader = new GLTFLoader();
+        loader.setMeshoptDecoder(MeshoptDecoder);
+        loader.load("/genesis/sakram-logo.glb", (gl) => {
+          if (cancelled) return;
+          gl.scene.traverse((o: Object3D) => { if ((o as Mesh).isMesh) (o as Mesh).material = cromo; });
+          const b = new THREE.Box3().setFromObject(gl.scene);
+          const s = b.getSize(new THREE.Vector3()), c = b.getCenter(new THREE.Vector3());
+          gl.scene.position.sub(c);
+          const w = new THREE.Group(); w.add(gl.scene);
+          w.scale.setScalar(0.62 / Math.max(s.x, s.y));
+          w.rotation.x = -Math.PI / 2;
+          w.position.y = 0.47 + (s.z * 0.62 / Math.max(s.x, s.y)) / 2;
+          sombra(w);
+          objetos.caja.add(w);
+        });
+      }
+
+      // La pluma: estilográfica negra con punta de metal, junto a un tintero
+      {
+        const laca = guardar(new THREE.MeshPhysicalMaterial({ color: 0x080808, roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.08 }));
+        const pluma = new THREE.Group();
+        const cuerpo = new THREE.Mesh(guardar(new THREE.CylinderGeometry(0.045, 0.04, 1.05, 32)), laca);
+        const capuchon = new THREE.Mesh(guardar(new THREE.CylinderGeometry(0.05, 0.05, 0.08, 32)), cromo);
+        capuchon.position.y = 0.2;
+        const cono = new THREE.Mesh(guardar(new THREE.ConeGeometry(0.04, 0.2, 32)), cromo);
+        cono.position.y = -0.62; cono.rotation.x = Math.PI;
+        const tope = new THREE.Mesh(guardar(new THREE.SphereGeometry(0.045, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2)), laca);
+        tope.position.y = 0.525;
+        pluma.add(cuerpo, capuchon, cono, tope);
+        pluma.rotation.set(Math.PI / 2, 0, 0.9);
+        pluma.position.set(-0.05, 0.045, 0.05);
+        const vidrio = guardar(new THREE.MeshPhysicalMaterial({ color: 0x111111, roughness: 0.05, metalness: 0, clearcoat: 1, transmission: 0, opacity: 1 }));
+        const tintero = new THREE.Mesh(guardar(new THREE.CylinderGeometry(0.2, 0.22, 0.26, 40)), vidrio);
+        tintero.position.set(0.48, 0.13, -0.32);
+        const tapa = new THREE.Mesh(guardar(new THREE.CylinderGeometry(0.09, 0.09, 0.08, 32)), cromo);
+        tapa.position.set(0.48, 0.3, -0.32);
+        objetos.pluma.add(pluma, tintero, tapa);
+      }
+
+      Object.values(objetos).forEach((o) => { sombra(o); scene.add(o); });
+      // los objetos de cartón y papel no proyectan sombras raras sobre sí mismos
+      objetos.manifiesto.traverse((m) => { if ((m as Mesh).isMesh) (m as Mesh).receiveShadow = false; });
+
+      // ---------- la vela ----------
+      const vela = new THREE.Group();
+      const cera = new THREE.Mesh(guardar(new THREE.CylinderGeometry(0.13, 0.14, 0.55, 40)), guardar(new THREE.MeshPhysicalMaterial({ color: 0xe9dfcb, roughness: 0.55, sheen: 0.4, emissive: 0x2a1708, emissiveIntensity: 0.6 })));
+      cera.position.y = 0.275;
+      const platillo = new THREE.Mesh(guardar(new THREE.CylinderGeometry(0.26, 0.28, 0.03, 40)), cromo);
+      platillo.position.y = 0.015;
+      const mecha = new THREE.Mesh(guardar(new THREE.CylinderGeometry(0.006, 0.006, 0.05, 6)), guardar(new THREE.MeshBasicMaterial({ color: 0x111111 })));
+      mecha.position.y = 0.575;
+      vela.add(cera, platillo, mecha);
+      sombra(vela);
+      cera.castShadow = false;
+      // llama: un brillo aditivo en un sprite
+      const brillo = document.createElement("canvas");
+      brillo.width = brillo.height = 128;
+      {
+        const g = brillo.getContext("2d")!;
+        const r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+        r.addColorStop(0, "rgba(255,240,210,1)"); r.addColorStop(0.18, "rgba(255,190,110,0.85)"); r.addColorStop(0.45, "rgba(255,120,40,0.25)"); r.addColorStop(1, "rgba(255,90,20,0)");
+        g.fillStyle = r; g.fillRect(0, 0, 128, 128);
+      }
+      const brilloTex = guardar(new THREE.CanvasTexture(brillo));
+      const llama = new THREE.Sprite(guardar(new THREE.SpriteMaterial({ map: brilloTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })));
+      llama.scale.set(0.11, 0.24, 1);
+      llama.position.y = 0.67;
+      const halo = new THREE.Sprite(guardar(new THREE.SpriteMaterial({ map: brilloTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.35 })));
+      halo.scale.set(0.9, 0.9, 1);
+      halo.position.y = 0.66;
+      vela.add(llama, halo);
+      scene.add(vela);
+
+      const luzVela = new THREE.PointLight(0xffa457, 0, 10, 2);
+      luzVela.position.set(0, 0.78, 0);
+      luzVela.castShadow = true;
+      luzVela.shadow.mapSize.set(tactil ? 512 : 1024, tactil ? 512 : 1024);
+      luzVela.shadow.radius = 6;
+      luzVela.shadow.bias = -0.002;
+      luzVela.shadow.camera.near = 0.05;
+      scene.add(luzVela);
+
+      // tu luz: sigue el cursor sobre la mesa
+      const luzMano = new THREE.PointLight(0xffd2a0, 0, 5.5, 2);
+      luzMano.position.set(-1, 1.3, 0.5);
+      scene.add(luzMano);
+      const luzRelleno = new THREE.HemisphereLight(0x5a4430, 0x000000, 0.25);
+      scene.add(luzRelleno);
+
+      // polvo suspendido en la luz
+      const N = tactil ? 180 : 320;
+      const pos = new Float32Array(N * 3), fase = new Float32Array(N);
+      for (let i = 0; i < N; i++) { pos[i * 3] = (Math.random() - 0.5) * 6; pos[i * 3 + 1] = Math.random() * 2.4; pos[i * 3 + 2] = (Math.random() - 0.5) * 4.5; fase[i] = Math.random() * 6.28; }
+      const polvoGeo = guardar(new THREE.BufferGeometry());
+      polvoGeo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+      const polvo = new THREE.Points(polvoGeo, guardar(new THREE.PointsMaterial({ map: brilloTex, size: 0.035, color: 0xffd9a8, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending })));
+      scene.add(polvo);
+
+      // ---------- distribución según la pantalla ----------
+      const ancla: Record<ObjetoMesa, InstanceType<typeof THREE.Vector3>> = {
+        manifiesto: new THREE.Vector3(), ofrenda: new THREE.Vector3(), caja: new THREE.Vector3(), pluma: new THREE.Vector3(),
+      };
+      const fondo: Record<ObjetoMesa, number> = { manifiesto: 1.3, ofrenda: 1.08, caja: 0.95, pluma: 0.85 };
+      const altura: Record<ObjetoMesa, number> = { manifiesto: 0.05, ofrenda: 0.05, caja: 0.5, pluma: 0.3 };
+      const objetivo = new THREE.Vector3(0, 0, 0.1);
+      const dirCam = new THREE.Vector3(0, 0.86, 0.51).normalize();
+      let dist = 7;
+      const colocar = (vertical: boolean) => {
+        const L: Record<ObjetoMesa, [number, number]> = vertical
+          ? { manifiesto: [-0.72, -1.55], ofrenda: [0.68, -1.45], caja: [-0.7, 1.35], pluma: [0.72, 1.45] }
+          : { manifiesto: [-1.75, -0.8], ofrenda: [1.75, -0.8], caja: [-1.6, 1.2], pluma: [1.65, 1.2] };
+        const esc = vertical ? 0.76 : 0.8;
+        (Object.keys(L) as ObjetoMesa[]).forEach((k) => {
+          objetos[k].position.set(L[k][0], 0, L[k][1]);
+          objetos[k].scale.setScalar(k === "ofrenda" ? esc * 0.95 : esc);
+          ancla[k].set(L[k][0], altura[k] * esc, L[k][1] - fondo[k] * esc);
+        });
+      };
+
+      const fit = () => {
+        const w = el.clientWidth || 1, h = el.clientHeight || 1;
+        renderer.setSize(w, h, false);
+        camera.aspect = w / h;
+        const vertical = w / h < 0.9;
+        colocar(vertical);
+        // distancia para que quepa el rectángulo de la mesa con los objetos
+        const halfW = vertical ? 1.35 : 2.7, halfH = vertical ? 2.35 : 2.1;
+        const v = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+        dist = Math.max(halfH / v * 0.92, halfW / (v * camera.aspect)) + 0.6;
+        const niebla = scene.fog as InstanceType<typeof THREE.Fog>;
+        niebla.near = dist + 0.5; niebla.far = dist + 7;
+        camera.updateProjectionMatrix();
+      };
+      const ro = new ResizeObserver(fit); ro.observe(el); fit();
+
+      // ---------- interacción ----------
+      const ray = new THREE.Raycaster();
+      const ndc = new THREE.Vector2(9, 9);
+      const plano = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+      const punto = new THREE.Vector3();
+      const manoObj = new THREE.Vector3(-1, 1.3, 0.5);
+      let ultimoToque = -1e9;
+      let hover: ObjetoMesa | null = null;
+      const parallax = { x: 0, y: 0, tx: 0, ty: 0 };
+
+      const tocado = (cx: number, cy: number): ObjetoMesa | null => {
+        const r = cv.getBoundingClientRect();
+        ndc.set(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1);
+        ray.setFromCamera(ndc, camera);
+        if (ray.ray.intersectPlane(plano, punto)) manoObj.set(punto.x, 1.25, punto.z);
+        for (const k of Object.keys(objetos) as ObjetoMesa[]) {
+          if (ray.intersectObject(objetos[k], true).length) return k;
+        }
+        return null;
+      };
+      const setHover = (k: ObjetoMesa | null) => {
+        if (k === hover) return;
+        hover = k;
+        cv.style.cursor = k ? "pointer" : "";
+        cb.current.onHover(k);
+      };
+      const mover = (e: PointerEvent) => {
+        const r = cv.getBoundingClientRect();
+        parallax.tx = ((e.clientX - r.left) / r.width - 0.5);
+        parallax.ty = ((e.clientY - r.top) / r.height - 0.5);
+        const k = tocado(e.clientX, e.clientY);
+        if (e.pointerType === "mouse") setHover(k);
+        else ultimoToque = performance.now();
+      };
+      const clic = (e: PointerEvent) => {
+        ultimoToque = performance.now();
+        const k = tocado(e.clientX, e.clientY);
+        if (k) cb.current.onElegir(k);
+      };
+      const salir = () => { setHover(null); parallax.tx = parallax.ty = 0; };
+      cv.addEventListener("pointermove", mover);
+      cv.addEventListener("pointerup", clic);
+      cv.addEventListener("pointerleave", salir);
+
+      // ---------- bucle ----------
+      let visible = true;
+      const io = new IntersectionObserver(([en]) => { visible = en.isIntersecting; }); io.observe(el);
+      const v3 = new THREE.Vector3();
+      const levante: Record<ObjetoMesa, number> = { manifiesto: 0, ofrenda: 0, caja: 0, pluma: 0 };
+      let raf = 0, t0 = performance.now(), t = 0, intro = reduce ? 1 : 0, avisado = false, inicio = -1;
+      const expo = (x: number) => (x >= 1 ? 1 : 1 - Math.pow(2, -10 * x));
+
+      const frame = (now: number) => {
+        raf = requestAnimationFrame(frame);
+        if (!visible || document.hidden) { t0 = now; return; }
+        const dt = Math.min(50, now - t0) / 1000; t0 = now; t += dt;
+        if (inicio < 0) inicio = now;
+        if (!reduce) intro = Math.min(1, (now - inicio) / 2600);
+        const e = expo(intro);
+
+        // cámara: baja hacia la mesa al entrar, con un leve paralaje
+        parallax.x += (parallax.tx - parallax.x) * Math.min(1, dt * 3);
+        parallax.y += (parallax.ty - parallax.y) * Math.min(1, dt * 3);
+        const d = dist * (1 + (1 - e) * 0.45);
+        camera.position.copy(dirCam).multiplyScalar(d).add(objetivo);
+        camera.position.x += parallax.x * 0.5;
+        camera.position.z += parallax.y * 0.3;
+        camera.lookAt(objetivo);
+
+        // la vela se enciende y titila
+        const titila = reduce ? 1 : 1 + Math.sin(t * 11) * 0.05 + Math.sin(t * 23.3) * 0.04 + (Math.random() - 0.5) * 0.08;
+        luzVela.intensity = 24 * e * titila;
+        llama.scale.set(0.11 * (0.9 + titila * 0.1), 0.24 * titila * e, 1);
+        llama.position.x = reduce ? 0 : Math.sin(t * 3.1) * 0.006;
+        (halo.material as InstanceType<typeof THREE.SpriteMaterial>).opacity = 0.32 * e * titila;
+
+        // tu luz
+        if (tactil && now - ultimoToque > 2600 && !reduce) {
+          const k = (t * 0.11) % 1, vertical = camera.aspect < 0.9;
+          manoObj.set(Math.sin(k * Math.PI * 2) * (vertical ? 0.9 : 2.0), 1.25, Math.sin(k * Math.PI * 4) * (vertical ? 1.5 : 0.9));
+        }
+        luzMano.position.lerp(manoObj, Math.min(1, dt * 4));
+        luzMano.intensity = 9 * e;
+
+        // objetos: el que tiene el cursor encima se levanta un poco
+        (Object.keys(objetos) as ObjetoMesa[]).forEach((k) => {
+          levante[k] += ((hover === k ? 1 : 0) - levante[k]) * Math.min(1, dt * 8);
+          objetos[k].position.y = levante[k] * 0.07;
+          // etiqueta HTML sobre el objeto
+          const lab = etiquetas.current?.[k];
+          if (lab) {
+            v3.copy(ancla[k]); v3.y += levante[k] * 0.07; v3.project(camera);
+            const x = (v3.x * 0.5 + 0.5) * el.clientWidth, y = (-v3.y * 0.5 + 0.5) * el.clientHeight;
+            lab.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
+          }
+        });
+
+        // polvo
+        if (!reduce) {
+          const a = polvoGeo.attributes.position as InstanceType<typeof THREE.BufferAttribute>;
+          for (let i = 0; i < N; i++) {
+            let y = a.getY(i) + dt * 0.04;
+            if (y > 2.4) y = 0;
+            a.setY(i, y);
+            a.setX(i, a.getX(i) + Math.sin(t * 0.3 + fase[i]) * dt * 0.02);
+          }
+          a.needsUpdate = true;
+        }
+
+        renderer.render(scene, camera);
+        if (!avisado) { avisado = true; cb.current.onListo(); }
+      };
+      raf = requestAnimationFrame(frame);
+
+      dispose = () => {
+        cancelAnimationFrame(raf); ro.disconnect(); io.disconnect();
+        cv.removeEventListener("pointermove", mover);
+        cv.removeEventListener("pointerup", clic);
+        cv.removeEventListener("pointerleave", salir);
+        desechables.forEach((x) => x.dispose());
+        envTex.dispose(); pmrem.dispose(); renderer.dispose(); cv.remove();
+      };
+    })().catch(() => cb.current.onFalla());
+
+    return () => { cancelled = true; dispose(); };
+  }, [etiquetas, manifiesto]);
+
+  return <div ref={host} className="mesa3d" aria-hidden="true" />;
+}
