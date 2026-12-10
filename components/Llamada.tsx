@@ -21,7 +21,7 @@ export default function Llamada({ sonido, ir }: { sonido: Sonido; ir: (e: Escena
   return (
     <section className="llamada scene" aria-label="Llamada entrante">
       <div className="barra-top">
-        <span className="marca">SAKRAM</span>
+        <img className="marca-logo" src="/genesis/sakram-logo-blanco.svg" alt="SAKRAM" width={34} height={33} />
         <BotonSonido on={sonido.activo} onClick={sonido.alternar} />
       </div>
 

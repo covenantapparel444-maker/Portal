@@ -72,6 +72,7 @@ a { color: inherit; }
 .icono-btn:hover { opacity: 1; }
 .barra-top { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 22px var(--gutter); position: relative; z-index: 5; }
 .marca { font-family: "Metal Mania", serif; font-weight: 400; font-size: 22px; line-height: 1; letter-spacing: 0.02em; }
+.marca-logo { display: block; width: 34px; height: auto; }
 
 /* ============================================================
    1 · La llamada
