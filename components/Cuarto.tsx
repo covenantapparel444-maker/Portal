@@ -8,11 +8,37 @@ import Mesa3D, { type ObjetoMesa } from "./Mesa3D";
 
 type Hoja = "manifiesto" | "caja" | null;
 
+// Manifiesto "El signo" (brand book v2, opción I). La primera línea es el título.
+const MANIFIESTO = [
+  "Todo lo que importa es invisible.",
+  "Una promesa no tiene forma:",
+  "no pesa, no se toca, no se ve.",
+  "Por eso se olvida.",
+  "",
+  "Nosotros quisimos darle un cuerpo.",
+  "Un hilo que la sostenga.",
+  "Una tela que la recuerde.",
+  "Un signo visible",
+  "de lo que juraste cuando nadie miraba.",
+  "",
+  "No somos lo que decimos.",
+  "Somos lo que cumplimos.",
+  "",
+  "Hay quien viste para ser visto.",
+  "Nosotros vestimos para no olvidar.",
+  "",
+  "Visión, para ver lo que todavía no existe.",
+  "Lealtad, para no soltar a los tuyos.",
+  "Trascendencia, para que dure más que nosotros.",
+  "",
+  "Nada empieza sin un pacto.",
+  "We are the promise.",
+].join("\n");
+
 const HOJAS: Record<Exclude<Hoja, null>, { titulo: string; texto: string }> = {
   manifiesto: {
-    titulo: "Nada empieza sin un pacto.",
-    texto:
-      "Antes de la luz, hubo silencio.\nEn la sombra no nos escondimos: construimos.\nHicimos una promesa cuando nadie miraba.\nNo vestimos para ser vistos. Vestimos lo que juramos ser.\n\nWe are the promise.",
+    titulo: MANIFIESTO.split("\n")[0],
+    texto: MANIFIESTO.split("\n").slice(1).join("\n"),
   },
   caja: {
     titulo: "Así llega tu pieza.",
@@ -26,17 +52,30 @@ export default function Cuarto({ sonido, ir }: { sonido: Sonido; ir: (e: Escena,
   const [modo, setModo] = useState<"cargando" | "3d" | "lista">("cargando");
   const [activo, setActivo] = useState<ObjetoMesa | null>(null);
   const etiquetas = useRef<Record<ObjetoMesa, HTMLElement | null>>({ manifiesto: null, ofrenda: null, caja: null, pluma: null });
+  const control = useRef<{ enfocar: (o: ObjetoMesa) => void; volver: () => void } | null>(null);
+  const [enfoque, setEnfoque] = useState<ObjetoMesa | null>(null);
 
   const objetos: { id: ObjetoMesa; nombre: string; que: string; accion: () => void }[] = [
-    { id: "manifiesto", nombre: "El manifiesto", que: "Lo que firmamos y por qué.", accion: () => setHoja("manifiesto") },
-    { id: "ofrenda", nombre: "La ofrenda", que: "GENESIS, la primera pieza del pacto.", accion: () => ir("pieza") },
-    { id: "caja", nombre: "La caja", que: "Lo que llega a tu puerta.", accion: () => setHoja("caja") },
-    { id: "pluma", nombre: "La pluma", que: "Elige tu número y firma.", accion: () => ir("pieza", "registro") },
+    { id: "manifiesto", nombre: "The Manifesto", que: "Lo que firmamos y por qué.", accion: () => setHoja("manifiesto") },
+    { id: "ofrenda", nombre: "The Offering", que: "GENESIS, la primera pieza del pacto.", accion: () => ir("pieza") },
+    { id: "caja", nombre: "The Box", que: "Lo que llega a tu puerta.", accion: () => setHoja("caja") },
+    { id: "pluma", nombre: "The Pen", que: "Elige tu número y firma.", accion: () => ir("pieza", "registro") },
   ];
   const accion = useRef(objetos);
   accion.current = objetos;
 
   const elegir = useCallback((o: ObjetoMesa) => accion.current.find((x) => x.id === o)?.accion(), []);
+  // Al tocar un objeto (en la escena o su nombre) la cámara se acerca y luego se abre
+  const tocar = (o: ObjetoMesa) => {
+    setEnfoque(o);
+    if (modo === "3d" && control.current) control.current.enfocar(o);
+    else elegir(o);
+  };
+  const cerrarHoja = () => {
+    setHoja(null);
+    setEnfoque(null);
+    control.current?.volver();
+  };
   const listo = useCallback(() => setModo("3d"), []);
   const falla = useCallback(() => setModo("lista"), []);
 
@@ -51,20 +90,19 @@ export default function Cuarto({ sonido, ir }: { sonido: Sonido; ir: (e: Escena,
   return (
     <section className={`cuarto cuarto--${modo} scene`} aria-label="El cuarto del pacto">
       {modo !== "lista" && (
-        <Mesa3D etiquetas={etiquetas} manifiesto={HOJAS.manifiesto.texto} onElegir={elegir} onHover={setActivo} onListo={listo} onFalla={falla} />
+        <Mesa3D etiquetas={etiquetas} control={control} manifiesto={MANIFIESTO} onElegir={elegir} onHover={(o) => setActivo(o)} onListo={listo} onFalla={falla} />
       )}
 
       <div className="barra-top">
-        <span className="meta">Capítulo 1: The Call</span>
+        <span />
         <BotonSonido on={sonido.activo} onClick={sonido.alternar} />
       </div>
 
       <div className="cuarto__mesa">
-        <p className="cuarto__pista meta">{modo === "lista" ? "Sobre la mesa" : "Toca un objeto de la mesa"}</p>
-        <ul className="etiquetas">
+        <ul className={`etiquetas${enfoque ? " etiquetas--enfoque" : ""}`}>
           {objetos.map((o) => (
-            <li key={o.id} ref={(n) => { etiquetas.current[o.id] = n; }} className={`etiqueta${activo === o.id ? " etiqueta--activa" : ""}`}>
-              <button type="button" onClick={o.accion} onPointerEnter={() => setActivo(o.id)} onPointerLeave={() => setActivo(null)} onFocus={() => setActivo(o.id)} onBlur={() => setActivo(null)}>
+            <li key={o.id} ref={(n) => { etiquetas.current[o.id] = n; }} className={`etiqueta${activo === o.id || enfoque === o.id ? " etiqueta--activa" : ""}`}>
+              <button type="button" onClick={() => tocar(o.id)} onPointerEnter={() => setActivo(o.id)} onPointerLeave={() => setActivo(null)} onFocus={() => setActivo(o.id)} onBlur={() => setActivo(null)}>
                 <span className="etiqueta__nombre">{o.nombre}</span>
                 <span className="etiqueta__que">{o.que}</span>
               </button>
@@ -73,9 +111,6 @@ export default function Cuarto({ sonido, ir }: { sonido: Sonido; ir: (e: Escena,
         </ul>
       </div>
 
-      <div className="cuarto__pie">
-        <button type="button" className="boton boton--claro" onClick={() => ir("pieza")}>Salir a la luz</button>
-      </div>
 
       {h && (
         <div className="hoja" role="dialog" aria-label={h.titulo}>
@@ -84,7 +119,7 @@ export default function Cuarto({ sonido, ir }: { sonido: Sonido; ir: (e: Escena,
             <p className="hoja__texto">{h.texto}</p>
             <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 8 }}>
               <button type="button" className="boton boton--claro" onClick={() => ir("pieza")}>Ver GENESIS</button>
-              <button type="button" className="boton boton--linea" onClick={() => setHoja(null)}>Volver a la mesa</button>
+              <button type="button" className="boton boton--linea" onClick={cerrarHoja}>Volver a la mesa</button>
             </div>
           </div>
         </div>

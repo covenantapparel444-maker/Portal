@@ -17,9 +17,11 @@ type Props = {
   onHover: (o: ObjetoMesa | null) => void;
   onListo: () => void;
   onFalla: () => void;
+  // Cuarto pide enfocar un objeto (la cámara se acerca y luego llama a onElegir) o volver a la mesa
+  control: React.RefObject<{ enfocar: (o: ObjetoMesa) => void; volver: () => void } | null>;
 };
 
-export default function Mesa3D({ etiquetas, manifiesto, onElegir, onHover, onListo, onFalla }: Props) {
+export default function Mesa3D({ etiquetas, manifiesto, onElegir, onHover, onListo, onFalla, control }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const cb = useRef({ onElegir, onHover, onListo, onFalla });
   cb.current = { onElegir, onHover, onListo, onFalla };
@@ -123,15 +125,15 @@ export default function Mesa3D({ etiquetas, manifiesto, onElegir, onHover, onLis
         g.fillStyle = grad; g.fillRect(0, 0, 720, 1000);
         for (let i = 0; i < 4000; i++) { g.fillStyle = `rgba(90,70,40,${Math.random() * 0.05})`; g.fillRect(Math.random() * 720, Math.random() * 1000, 2, 2); }
         g.fillStyle = "#1c1814";
-        g.font = "700 46px Georgia, 'Times New Roman', serif";
         g.textAlign = "center";
-        g.fillText("Nada empieza", 360, 150);
-        g.fillText("sin un pacto.", 360, 205);
-        g.font = "28px Georgia, 'Times New Roman', serif";
-        let y = 300;
-        manifiesto.split("\n").forEach((l) => { if (l) g.fillText(l, 360, y, 640); y += l ? 50 : 34; });
+        const lineas = manifiesto.split("\n");
+        g.font = "700 38px Georgia, 'Times New Roman', serif";
+        g.fillText(lineas[0] ?? "", 360, 120, 640);
+        g.font = "22px Georgia, 'Times New Roman', serif";
+        let y = 185;
+        lineas.slice(1).forEach((l) => { if (l) g.fillText(l, 360, y, 640); y += l ? 32 : 18; });
         g.strokeStyle = "rgba(28,24,20,0.6)"; g.lineWidth = 1.5;
-        g.beginPath(); g.moveTo(220, 880); g.lineTo(500, 880); g.stroke();
+        g.beginPath(); g.moveTo(220, 930); g.lineTo(500, 930); g.stroke();
         const t = guardar(new THREE.CanvasTexture(c));
         t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
         const geo = guardar(new THREE.PlaneGeometry(1.15, 1.6, 24, 24));
@@ -148,7 +150,7 @@ export default function Mesa3D({ etiquetas, manifiesto, onElegir, onHover, onLis
           guardar(new THREE.CylinderGeometry(0.12, 0.13, 0.035, 40)),
           guardar(new THREE.MeshPhysicalMaterial({ color: 0x7a0f0f, roughness: 0.35, clearcoat: 0.6 }))
         );
-        sello.position.set(0.3, 0.02, 0.55);
+        sello.position.set(0.34, 0.02, 0.62);
         objetos.manifiesto.add(hoja, sello);
         objetos.manifiesto.rotation.y = 0.12;
       }
@@ -160,17 +162,53 @@ export default function Mesa3D({ etiquetas, manifiesto, onElegir, onHover, onLis
         if (t) {
           guardar(t);
           t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
-          const geo = guardar(new THREE.PlaneGeometry(1.9, 1.9, 30, 30));
-          const p = geo.attributes.position;
+          // Volumen de tela: la silueta de la foto se convierte en un relieve suave (más alto en el
+          // centro, que baja hasta la mesa en los bordes), con pliegues y arrugas.
+          const N = 96;
+          const mc = document.createElement("canvas");
+          mc.width = mc.height = N;
+          const mg = mc.getContext("2d", { willReadFrequently: true })!;
+          mg.filter = "blur(4px)";
+          mg.drawImage(t.image as CanvasImageSource, 0, 0, N, N);
+          const alfa = mg.getImageData(0, 0, N, N).data;
+          const muestra = (u: number, v: number) => {
+            const x = Math.min(N - 1, Math.max(0, u * (N - 1))), y = Math.min(N - 1, Math.max(0, (1 - v) * (N - 1)));
+            const x0 = Math.floor(x), y0 = Math.floor(y), x1 = Math.min(N - 1, x0 + 1), y1 = Math.min(N - 1, y0 + 1), fx = x - x0, fy = y - y0;
+            const A = (xx: number, yy: number) => alfa[(yy * N + xx) * 4 + 3] / 255;
+            return (A(x0, y0) * (1 - fx) + A(x1, y0) * fx) * (1 - fy) + (A(x0, y1) * (1 - fx) + A(x1, y1) * fx) * fy;
+          };
+          const geo = guardar(new THREE.PlaneGeometry(1.9, 1.9, 150, 150));
+          const p = geo.attributes.position, uv = geo.attributes.uv;
           for (let i = 0; i < p.count; i++) {
-            const x = p.getX(i), y = p.getY(i);
-            p.setZ(i, 0.012 * Math.sin(x * 7 + y * 3) + 0.01 * Math.sin(y * 11));
+            const u = uv.getX(i), v = uv.getY(i);
+            const b = Math.max(0, muestra(u, v) - 0.42) / 0.58;
+            const cuerpo = Math.pow(b, 0.6) * 0.055;
+            const pliegues = b * (0.014 * Math.sin(u * 10.5 + v * 3.2) + 0.009 * Math.sin(v * 15.0 - u * 4.0) + 0.006 * Math.sin((u + v) * 31.0));
+            const arruga = b * 0.012 * Math.exp(-Math.pow((v - 0.36 - 0.05 * Math.sin(u * 8)) * 18, 2)); // una arruga cruzando abajo
+            p.setZ(i, cuerpo + pliegues + arruga);
           }
           geo.computeVertexNormals();
-          const tee = new THREE.Mesh(geo, guardar(new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.5, roughness: 0.95, side: THREE.DoubleSide })));
+          // textura fina de algodón para el relieve
+          const tc = document.createElement("canvas");
+          tc.width = tc.height = 256;
+          const tg = tc.getContext("2d")!;
+          tg.fillStyle = "#808080"; tg.fillRect(0, 0, 256, 256);
+          for (let y = 0; y < 256; y += 2) { tg.fillStyle = `rgba(255,255,255,${0.05 + Math.random() * 0.05})`; tg.fillRect(0, y, 256, 1); }
+          for (let x = 0; x < 256; x += 2) { tg.fillStyle = `rgba(0,0,0,${0.04 + Math.random() * 0.05})`; tg.fillRect(x, 0, 1, 256); }
+          for (let i = 0; i < 3000; i++) { tg.fillStyle = `rgba(${Math.random() < 0.5 ? "0,0,0" : "255,255,255"},${Math.random() * 0.12})`; tg.fillRect(Math.random() * 256, Math.random() * 256, 1, 1); }
+          const tejido = guardar(new THREE.CanvasTexture(tc));
+          tejido.wrapS = tejido.wrapT = THREE.RepeatWrapping;
+          tejido.repeat.set(10, 10);
+          const tela = guardar(new THREE.MeshPhysicalMaterial({
+            map: t, alphaTest: 0.5, roughness: 0.96, side: THREE.DoubleSide,
+            sheen: 0.8, sheenRoughness: 0.7, sheenColor: new THREE.Color(0x5a5a5a),
+            bumpMap: tejido, bumpScale: 0.35,
+          }));
+          const tee = new THREE.Mesh(geo, tela);
           tee.rotation.x = -Math.PI / 2;
-          tee.position.y = 0.02;
+          tee.position.y = 0.002;
           tee.castShadow = true;
+          tee.receiveShadow = true;
           tee.customDepthMaterial = guardar(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: t, alphaTest: 0.5 }));
           tee.customDistanceMaterial = guardar(new THREE.MeshDistanceMaterial({ map: t, alphaTest: 0.5 }));
           objetos.ofrenda.add(tee);
@@ -292,8 +330,9 @@ export default function Mesa3D({ etiquetas, manifiesto, onElegir, onHover, onLis
       };
       const fondo: Record<ObjetoMesa, number> = { manifiesto: 1.3, ofrenda: 1.08, caja: 0.95, pluma: 0.85 };
       const altura: Record<ObjetoMesa, number> = { manifiesto: 0.05, ofrenda: 0.05, caja: 0.5, pluma: 0.3 };
-      const objetivo = new THREE.Vector3(0, 0, 0.1);
-      const dirCam = new THREE.Vector3(0, 0.86, 0.51).normalize();
+      const centro = new THREE.Vector3(0, 0, 0.1);
+      const objetivo = centro.clone();
+      const ELEV = Math.asin(0.86), ELEV0 = 0.42, AZ0 = -0.55;
       let dist = 7;
       const colocar = (vertical: boolean) => {
         const L: Record<ObjetoMesa, [number, number]> = vertical
@@ -354,16 +393,31 @@ export default function Mesa3D({ etiquetas, manifiesto, onElegir, onHover, onLis
         parallax.tx = ((e.clientX - r.left) / r.width - 0.5);
         parallax.ty = ((e.clientY - r.top) / r.height - 0.5);
         const k = tocado(e.clientX, e.clientY);
-        if (e.pointerType === "mouse") setHover(k);
+        if (e.pointerType === "mouse" && !foco.meta) setHover(k);
         else ultimoToque = performance.now();
       };
+      // enfoque: la cámara se acerca al objeto elegido y después se abre lo que corresponde
+      const foco = { k: null as ObjetoMesa | null, a: 0, meta: 0, aviso: 0 };
+      const enfocar = (k: ObjetoMesa) => {
+        if (foco.k && foco.meta === 1) return;
+        foco.k = k; foco.meta = 1; foco.aviso = performance.now() + (reduce ? 0 : 900);
+        setHover(null);
+      };
+      const volver = () => { foco.meta = 0; foco.aviso = 0; };
+      control.current = { enfocar, volver };
+      // solo cuenta como toque si empezó y terminó sobre la escena, casi en el mismo punto
+      let bajada: { x: number; y: number; id: number } | null = null;
+      const presionar = (e: PointerEvent) => { bajada = { x: e.clientX, y: e.clientY, id: e.pointerId }; };
       const clic = (e: PointerEvent) => {
         ultimoToque = performance.now();
+        const b = bajada; bajada = null;
+        if (!b || b.id !== e.pointerId || Math.hypot(e.clientX - b.x, e.clientY - b.y) > 10) return;
         const k = tocado(e.clientX, e.clientY);
-        if (k) cb.current.onElegir(k);
+        if (k) enfocar(k);
       };
       const salir = () => { setHover(null); parallax.tx = parallax.ty = 0; };
       cv.addEventListener("pointermove", mover);
+      cv.addEventListener("pointerdown", presionar);
       cv.addEventListener("pointerup", clic);
       cv.addEventListener("pointerleave", salir);
 
@@ -380,24 +434,32 @@ export default function Mesa3D({ etiquetas, manifiesto, onElegir, onHover, onLis
         if (!visible || document.hidden) { t0 = now; return; }
         const dt = Math.min(50, now - t0) / 1000; t0 = now; t += dt;
         if (inicio < 0) inicio = now;
-        if (!reduce) intro = Math.min(1, (now - inicio) / 2600);
+        if (!reduce) intro = Math.min(1, (now - inicio) / 3400);
         const e = expo(intro);
+        const luz = expo(Math.min(1, Math.max(0, (now - inicio - 350) / 1600)));
 
-        // cámara: baja hacia la mesa al entrar, con un leve paralaje
-        parallax.x += (parallax.tx - parallax.x) * Math.min(1, dt * 3);
-        parallax.y += (parallax.ty - parallax.y) * Math.min(1, dt * 3);
-        const d = dist * (1 + (1 - e) * 0.45);
-        camera.position.copy(dirCam).multiplyScalar(d).add(objetivo);
-        camera.position.x += parallax.x * 0.5;
-        camera.position.z += parallax.y * 0.3;
+        // cámara: entra desde un ángulo bajo, gira y sube hasta mirar la mesa desde arriba;
+        // luego respira despacio y sigue un poco al cursor. Al elegir un objeto se acerca a él.
+        parallax.x += (parallax.tx - parallax.x) * Math.min(1, dt * 2.5);
+        parallax.y += (parallax.ty - parallax.y) * Math.min(1, dt * 2.5);
+        foco.a += (foco.meta - foco.a) * Math.min(1, dt * (foco.meta ? 3.2 : 2.6));
+        if (foco.aviso && now >= foco.aviso && foco.k) { foco.aviso = 0; cb.current.onElegir(foco.k); }
+        const fa = foco.a * foco.a * (3 - 2 * foco.a);
+        if (foco.k) objetivo.lerpVectors(centro, objetos[foco.k].position, fa); else objetivo.copy(centro);
+        const elev = ELEV0 + (ELEV - ELEV0) * e + fa * 0.12;
+        const az = AZ0 * (1 - e) + (reduce ? 0 : Math.sin(t * 0.21) * 0.02);
+        const d = dist * (1 + (1 - e) * 0.35) * (1 - fa * 0.55) * (1 + (reduce ? 0 : Math.sin(t * 0.33) * 0.008));
+        camera.position.set(Math.sin(az) * Math.cos(elev) * d, Math.sin(elev) * d, Math.cos(az) * Math.cos(elev) * d).add(objetivo);
+        camera.position.x += parallax.x * 0.45 * (1 - fa);
+        camera.position.z += parallax.y * 0.25 * (1 - fa);
         camera.lookAt(objetivo);
 
         // la vela se enciende y titila
         const titila = reduce ? 1 : 1 + Math.sin(t * 11) * 0.05 + Math.sin(t * 23.3) * 0.04 + (Math.random() - 0.5) * 0.08;
-        luzVela.intensity = 24 * e * titila;
-        llama.scale.set(0.11 * (0.9 + titila * 0.1), 0.24 * titila * e, 1);
+        luzVela.intensity = 24 * luz * titila;
+        llama.scale.set(0.11 * (0.9 + titila * 0.1) * Math.min(1, luz * 3), 0.24 * titila * Math.min(1, luz * 2), 1);
         llama.position.x = reduce ? 0 : Math.sin(t * 3.1) * 0.006;
-        (halo.material as InstanceType<typeof THREE.SpriteMaterial>).opacity = 0.32 * e * titila;
+        (halo.material as InstanceType<typeof THREE.SpriteMaterial>).opacity = 0.32 * luz * titila;
 
         // tu luz
         if (tactil && now - ultimoToque > 2600 && !reduce) {
@@ -405,16 +467,19 @@ export default function Mesa3D({ etiquetas, manifiesto, onElegir, onHover, onLis
           manoObj.set(Math.sin(k * Math.PI * 2) * (vertical ? 0.9 : 2.0), 1.25, Math.sin(k * Math.PI * 4) * (vertical ? 1.5 : 0.9));
         }
         luzMano.position.lerp(manoObj, Math.min(1, dt * 4));
-        luzMano.intensity = 9 * e;
+        luzMano.intensity = 9 * luz * (1 - fa * 0.4);
 
         // objetos: el que tiene el cursor encima se levanta un poco
         (Object.keys(objetos) as ObjetoMesa[]).forEach((k) => {
-          levante[k] += ((hover === k ? 1 : 0) - levante[k]) * Math.min(1, dt * 8);
-          objetos[k].position.y = levante[k] * 0.07;
+          const meta = hover === k || (foco.k === k && foco.meta) ? 1 : 0;
+          levante[k] += (meta - levante[k]) * Math.min(1, dt * 7);
+          const lv = levante[k] * levante[k] * (3 - 2 * levante[k]);
+          objetos[k].position.y = lv * 0.08;
+          objetos[k].rotation.z = lv * 0.035;
           // etiqueta HTML sobre el objeto
           const lab = etiquetas.current?.[k];
           if (lab) {
-            v3.copy(ancla[k]); v3.y += levante[k] * 0.07; v3.project(camera);
+            v3.copy(ancla[k]); v3.y += lv * 0.08; v3.project(camera);
             const x = (v3.x * 0.5 + 0.5) * el.clientWidth, y = (-v3.y * 0.5 + 0.5) * el.clientHeight;
             lab.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
           }
@@ -438,9 +503,10 @@ export default function Mesa3D({ etiquetas, manifiesto, onElegir, onHover, onLis
       raf = requestAnimationFrame(frame);
 
       dispose = () => {
-        cancelAnimationFrame(raf); ro.disconnect(); io.disconnect();
+        cancelAnimationFrame(raf); ro.disconnect(); io.disconnect(); control.current = null;
         cv.removeEventListener("pointermove", mover);
         cv.removeEventListener("pointerup", clic);
+        cv.removeEventListener("pointerdown", presionar);
         cv.removeEventListener("pointerleave", salir);
         desechables.forEach((x) => x.dispose());
         envTex.dispose(); pmrem.dispose(); renderer.dispose(); cv.remove();
@@ -448,7 +514,7 @@ export default function Mesa3D({ etiquetas, manifiesto, onElegir, onHover, onLis
     })().catch(() => cb.current.onFalla());
 
     return () => { cancelled = true; dispose(); };
-  }, [etiquetas, manifiesto]);
+  }, [etiquetas, manifiesto, control]);
 
   return <div ref={host} className="mesa3d" aria-hidden="true" />;
 }

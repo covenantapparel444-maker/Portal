@@ -5,7 +5,8 @@ import type { Mesh, Object3D } from "three";
 
 // Logo SAKRAM en 3D (cromo). Solo, se queda de frente y da una vuelta completa, sin fin.
 // Al arrastrarlo con el mouse o el dedo gira con la mano; al soltarlo vuelve al frente y sigue su ciclo.
-export default function Logo3D({ size = 96 }: { size?: number }) {
+// fijo: se queda de frente, sin girar ni arrastrarse (solo el brillo de la luz se mueve).
+export default function Logo3D({ size = 96, fijo = false }: { size?: number; fijo?: boolean }) {
   const host = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -71,7 +72,7 @@ export default function Logo3D({ size = 96 }: { size?: number }) {
       let base = 0, cycle = 0, rotY = 0, rotX = 0, offY = 0, intro = 0;
       let dragging = false, pid: number | null = null, lastX = 0, lastY = 0;
       const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
-      const idle = () => (reduce || cycle < HOLD ? 0 : ease(Math.min(1, (cycle - HOLD) / SPIN)) * TURN);
+      const idle = () => (reduce || fijo || cycle < HOLD ? 0 : ease(Math.min(1, (cycle - HOLD) / SPIN)) * TURN);
       const cv = renderer.domElement;
       const down = (e: PointerEvent) => {
         if (dragging || (e.pointerType === "mouse" && e.button !== 0)) return;
@@ -93,7 +94,7 @@ export default function Logo3D({ size = 96 }: { size?: number }) {
       const up = (e: PointerEvent) => { if (e.pointerId !== pid) return; try { cv.releasePointerCapture(e.pointerId); } catch {} end(); };
       const lost = (e: PointerEvent) => { if (e.pointerId === pid) end(); };
       const stopMenu = (e: Event) => e.preventDefault();
-      cv.addEventListener("pointerdown", down);
+      if (!fijo) cv.addEventListener("pointerdown", down);
       cv.addEventListener("pointermove", move);
       cv.addEventListener("pointerup", up);
       cv.addEventListener("pointercancel", up);
@@ -144,7 +145,7 @@ export default function Logo3D({ size = 96 }: { size?: number }) {
     })();
 
     return () => { cancelled = true; dispose(); };
-  }, [size]);
+  }, [size, fijo]);
 
-  return <div ref={host} className="logo3d" style={{ ["--s" as string]: `${size}px` }} role="img" aria-label="Logo SAKRAM" />;
+  return <div ref={host} className={`logo3d${fijo ? " logo3d--fijo" : ""}`} style={{ ["--s" as string]: `${size}px` }} role="img" aria-label="Logo SAKRAM" />;
 }
