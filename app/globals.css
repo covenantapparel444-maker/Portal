@@ -77,7 +77,7 @@ a { color: inherit; }
    1 · La llamada
    ============================================================ */
 .llamada {
-  min-height: 100svh; display: grid; grid-template-rows: auto 1fr auto auto;
+  min-height: 100svh; display: grid; grid-template-rows: auto 1fr auto;
   background: radial-gradient(ellipse 50% 38% at 50% 36%, rgba(142, 20, 20, 0.28), transparent 72%), var(--negro);
 }
 .llamada__centro { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 24px var(--gutter); }
@@ -85,7 +85,7 @@ a { color: inherit; }
 @keyframes respira { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
 .llamada__quien { font-size: 15px; color: var(--gris); margin: 0 0 18px; }
 .llamada__titulo { margin: 0; font-size: clamp(38px, 11vw, 132px); line-height: 1; text-wrap: balance; max-width: 100%; overflow-wrap: anywhere; }
-.botones { display: flex; justify-content: center; gap: clamp(64px, 14vw, 120px); padding: 0 var(--gutter) clamp(28px, 6vh, 64px); min-height: 110px; align-items: center; }
+.botones { display: flex; justify-content: center; gap: clamp(64px, 14vw, 120px); padding: 0 var(--gutter) calc(clamp(40px, 8vh, 80px) + env(safe-area-inset-bottom)); min-height: 110px; align-items: center; }
 .boton-llamada { display: flex; flex-direction: column; align-items: center; gap: 14px; font-size: 13px; color: var(--gris); }
 .boton-llamada button { width: 68px; height: 68px; border-radius: 50%; display: grid; place-items: center; cursor: pointer; transition: transform 0.6s var(--ease), background 0.4s; }
 .boton-llamada button:hover { transform: scale(1.05); }

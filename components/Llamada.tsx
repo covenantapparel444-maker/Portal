@@ -63,7 +63,6 @@ export default function Llamada({ sonido, ir }: { sonido: Sonido; ir: (e: Escena
         </>
       )}
 
-      <div className="llamada__pie meta">Season 01</div>
     </section>
   );
 }
