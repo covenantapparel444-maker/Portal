@@ -67,7 +67,7 @@ export default function Registro({ fase }: { fase: Fase }) {
   const titulo = fase === "sellado" ? "Sealed" : preventa ? "El registro del pacto" : "La lista";
   const intro =
     fase === "lista"
-      ? `El ${DROP.abre} se abren ${DROP.piezas - DROP.foundersReservadas} números. Quien está en la lista elige primero.`
+      ? `${DROP.abre ? `El ${DROP.abre}` : "Cuando abra la preventa"} se abren ${DROP.piezas - DROP.foundersReservadas} números. Quien está en la lista elige primero.`
       : preventa
       ? "Elige un número libre y firma con tu nombre. La pieza con ese número es tuya."
       : "Las 50 piezas ya tienen dueño. THE OATH es la parte II del pacto.";
@@ -152,7 +152,7 @@ export default function Registro({ fase }: { fase: Fase }) {
 
                 {estado === "ok" ? (
                   <p className="confirmado">
-                    {preventa ? `Pacto firmado. Te llevamos al pago con ${DROP.pasarelaNombre}.` : `Estás en la lista. El ${DROP.abre} te escribimos primero.`}
+                    {preventa ? `Pacto firmado. Te llevamos al pago con ${DROP.pasarelaNombre}.` : `Estás en la lista. ${DROP.abre ? `El ${DROP.abre} te` : "Cuando abra la preventa te"} escribimos primero.`}
                   </p>
                 ) : estado === "demo" ? (
                   <p className="aviso">Modo de prueba: la base de datos aún no está conectada, así que esta firma no se guardó.</p>

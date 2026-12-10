@@ -2,10 +2,11 @@ import type { Metadata, Viewport } from "next";
 // Fuentes dentro del proyecto (no dependen de Google Fonts al compilar).
 import "@fontsource-variable/archivo/wdth.css";
 import "@fontsource-variable/archivo/wdth-italic.css";
+import "@fontsource/metal-mania/400.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "GENESIS — THE PACT I · Covenant Studios",
+  title: "GENESIS — THE PACT I · SAKRAM",
   description: "After the darkness, the sacred pact shall rise again. 50 piezas numeradas. Preventa del 30.11 al 06.12.",
   openGraph: {
     title: "GENESIS — THE PACT I",

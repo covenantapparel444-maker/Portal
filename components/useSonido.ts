@@ -4,11 +4,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 // Sonido de la experiencia.
 // - La llamada: un timbre sintetizado (Web Audio), con vibración corta en Android.
-// - El cuarto y la pieza: el tema de Covenant (/portal/theme.mp3).
+// - El cuarto y la pieza: el tema de SAKRAM (/portal/theme.mp3).
 // Suena desde que se abre la página. Los navegadores bloquean el audio hasta que la
 // persona toca la pantalla por primera vez: en ese caso empieza con el primer toque.
 // Se pausa al salir de la pestaña y vuelve al regresar.
-const CLAVE = "cvnt-sound";
+const CLAVE = "skrm-sound";
 
 export function useSonido() {
   const [activo, setActivo] = useState(true);
@@ -54,7 +54,7 @@ export function useSonido() {
     if (to > 0) a.play().catch(() => {});
     const step = (t: number) => {
       const k = Math.min(1, (t - t0) / 1200);
-      a.volume = from + (to - from) * k;
+      a.volume = Math.min(1, Math.max(0, from + (to - from) * k));
       if (k < 1) requestAnimationFrame(step);
       else if (to === 0) a.pause();
     };

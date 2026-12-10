@@ -20,9 +20,10 @@ export const DROP = {
   foundersReservadas: 15, // líneas 001 a 015
   minimoParaProducir: 15,
 
-  abre: "30.11",
-  cierra: "06.12",
-  entrega: "20 de diciembre",
+  // Fechas de la preventa ("dd.mm"). Vacías hasta tener la fecha nueva: la web no muestra fechas.
+  abre: "",
+  cierra: "",
+  entrega: "",
   anio: "2026",
 
   // Número de WhatsApp con indicativo, solo dígitos. Ej: 573001234567

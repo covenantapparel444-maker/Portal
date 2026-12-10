@@ -21,7 +21,7 @@ export default function Llamada({ sonido, ir }: { sonido: Sonido; ir: (e: Escena
   return (
     <section className="llamada scene" aria-label="Llamada entrante">
       <div className="barra-top">
-        <span className="marca">COVENANT STUDIOS</span>
+        <span className="marca">SAKRAM</span>
         <BotonSonido on={sonido.activo} onClick={sonido.alternar} />
       </div>
 

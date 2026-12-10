@@ -33,8 +33,9 @@ export function BotonSonido({ on, onClick }: { on: boolean; onClick: () => void 
 const REDES = [
   { nombre: "Instagram", url: "https://www.instagram.com/covenantstudios__/", icono: "/portal/instagram.svg" },
   { nombre: "TikTok", url: "https://www.tiktok.com/@covenantstudios__", icono: "/portal/tiktok.svg" },
-  { nombre: "YouTube", url: "https://www.youtube.com/@covenantstudios", icono: "/portal/youtube.svg" },
-  { nombre: "Kick", url: "https://kick.com/covenantstudios", icono: "/portal/kick.svg" },
+  // YouTube y Kick: ocultos por ahora. Para mostrarlos, quita el comentario.
+  // { nombre: "YouTube", url: "https://www.youtube.com/@covenantstudios", icono: "/portal/youtube.svg" },
+  // { nombre: "Kick", url: "https://kick.com/covenantstudios", icono: "/portal/kick.svg" },
 ];
 
 export function Redes() {

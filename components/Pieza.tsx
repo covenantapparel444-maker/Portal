@@ -3,7 +3,7 @@
 import { DROP, precioTexto, type Fase } from "@/lib/drop";
 import type { Escena } from "./Experience";
 import type { Sonido } from "./useSonido";
-import Emblema from "./Emblema";
+import Logo3D from "./Logo3D";
 import TeeViewer from "./TeeViewer";
 import Registro from "./Registro";
 import Foto from "./Foto";
@@ -30,7 +30,7 @@ export default function Pieza({ fase, sonido, ir }: { fase: Fase; sonido: Sonido
           <button type="button" className="icono-btn" onClick={() => ir("cuarto")} aria-label="Volver al cuarto">
             <IconoVolver />
           </button>
-          <Emblema size={64} />
+          <Logo3D size={96} />
           <BotonSonido on={sonido.activo} onClick={sonido.alternar} />
         </div>
         <div className="pieza-hero__titulo">
