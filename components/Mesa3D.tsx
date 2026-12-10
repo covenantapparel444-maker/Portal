@@ -3,6 +3,9 @@
 import { useEffect, useRef } from "react";
 import type { Mesh, Object3D } from "three";
 
+// carga una imagen (el logo en SVG) para dibujarla en un canvas
+const cargarImagen = (src: string) => new Promise<HTMLImageElement | null>((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = src; });
+
 // El cuarto en 3D: una mesa de madera oscura en un cuarto negro, iluminada por una vela.
 // Sobre la mesa están los cuatro objetos del pacto. Una segunda luz (la tuya) sigue el cursor;
 // en celular recorre la mesa sola y va a donde toques.
@@ -34,8 +37,6 @@ export default function Mesa3D({ etiquetas, manifiesto, onElegir, onHover, onLis
 
     (async () => {
       const THREE = await import("three");
-      const { GLTFLoader } = await import("three/examples/jsm/loaders/GLTFLoader.js");
-      const { MeshoptDecoder } = await import("three/examples/jsm/libs/meshopt_decoder.module.js");
       if (cancelled) return;
 
       let renderer: InstanceType<typeof THREE.WebGLRenderer>;
@@ -113,27 +114,27 @@ export default function Mesa3D({ etiquetas, manifiesto, onElegir, onHover, onLis
       const objetos: Record<ObjetoMesa, InstanceType<typeof THREE.Group>> = {
         manifiesto: new THREE.Group(), ofrenda: new THREE.Group(), caja: new THREE.Group(), pluma: new THREE.Group(),
       };
-      const sombra = (o: Object3D) => o.traverse((m) => { if ((m as Mesh).isMesh) { (m as Mesh).castShadow = true; (m as Mesh).receiveShadow = true; } });
+      const sombra = (o: Object3D) => o.traverse((m) => { if ((m as Mesh).isMesh) { (m as Mesh).castShadow = !m.userData.sinSombra; (m as Mesh).receiveShadow = true; } });
 
       // El manifiesto: una hoja con el texto real, un poco curvada, con el sello rojo encima
       {
         const c = document.createElement("canvas");
-        c.width = 720; c.height = 1000;
+        c.width = 1440; c.height = 2000;
         const g = c.getContext("2d")!;
-        const grad = g.createRadialGradient(360, 480, 120, 360, 500, 720);
-        grad.addColorStop(0, "#ece6d8"); grad.addColorStop(1, "#bdb3a0");
-        g.fillStyle = grad; g.fillRect(0, 0, 720, 1000);
-        for (let i = 0; i < 4000; i++) { g.fillStyle = `rgba(90,70,40,${Math.random() * 0.05})`; g.fillRect(Math.random() * 720, Math.random() * 1000, 2, 2); }
-        g.fillStyle = "#1c1814";
+        const grad = g.createRadialGradient(720, 960, 240, 720, 1000, 1440);
+        grad.addColorStop(0, "#efe9dc"); grad.addColorStop(1, "#c4baa6");
+        g.fillStyle = grad; g.fillRect(0, 0, 1440, 2000);
+        for (let i = 0; i < 9000; i++) { g.fillStyle = `rgba(90,70,40,${Math.random() * 0.05})`; g.fillRect(Math.random() * 1440, Math.random() * 2000, 3, 3); }
+        g.fillStyle = "#1a1612";
         g.textAlign = "center";
         const lineas = manifiesto.split("\n");
-        g.font = "700 38px Georgia, 'Times New Roman', serif";
-        g.fillText(lineas[0] ?? "", 360, 120, 640);
-        g.font = "22px Georgia, 'Times New Roman', serif";
-        let y = 185;
-        lineas.slice(1).forEach((l) => { if (l) g.fillText(l, 360, y, 640); y += l ? 32 : 18; });
-        g.strokeStyle = "rgba(28,24,20,0.6)"; g.lineWidth = 1.5;
-        g.beginPath(); g.moveTo(220, 930); g.lineTo(500, 930); g.stroke();
+        g.font = "700 74px Georgia, 'Times New Roman', serif";
+        g.fillText(lineas[0] ?? "", 720, 230, 1300);
+        g.font = "54px Georgia, 'Times New Roman', serif";
+        let y = 370;
+        lineas.slice(1).forEach((l) => { if (l) g.fillText(l, 720, y, 1300); y += l ? 76 : 36; });
+        g.strokeStyle = "rgba(28,24,20,0.6)"; g.lineWidth = 3;
+        g.beginPath(); g.moveTo(440, 1890); g.lineTo(1000, 1890); g.stroke();
         const t = guardar(new THREE.CanvasTexture(c));
         t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
         const geo = guardar(new THREE.PlaneGeometry(1.15, 1.6, 24, 24));
@@ -148,11 +149,12 @@ export default function Mesa3D({ etiquetas, manifiesto, onElegir, onHover, onLis
         hoja.position.y = 0.004;
         const sello = new THREE.Mesh(
           guardar(new THREE.CylinderGeometry(0.12, 0.13, 0.035, 40)),
-          guardar(new THREE.MeshPhysicalMaterial({ color: 0x7a0f0f, roughness: 0.35, clearcoat: 0.6 }))
+          guardar(new THREE.MeshPhysicalMaterial({ color: 0x5c0909, roughness: 0.55, clearcoat: 0.15, clearcoatRoughness: 0.5 }))
         );
-        sello.position.set(0.34, 0.02, 0.62);
+        sello.position.set(0.4, 0.02, 0.68);
         objetos.manifiesto.add(hoja, sello);
         objetos.manifiesto.rotation.y = 0.12;
+        objetos.manifiesto.userData.giro = 0.12;
       }
 
       // La ofrenda: GENESIS, la foto real de la camiseta, extendida sobre la mesa
@@ -218,29 +220,82 @@ export default function Mesa3D({ etiquetas, manifiesto, onElegir, onHover, onLis
 
       // La caja: negra, mate, con el logo en cromo encima
       const cromo = guardar(new THREE.MeshPhysicalMaterial({ color: 0xf2f2f0, metalness: 1, roughness: 0.18, clearcoat: 0.4 }));
+      const tapaGiro = new THREE.Group();
       {
         const negro = guardar(new THREE.MeshPhysicalMaterial({ color: 0x0b0b0b, roughness: 0.62, clearcoat: 0.15, clearcoatRoughness: 0.6 }));
-        const base = new THREE.Mesh(guardar(new THREE.BoxGeometry(1.25, 0.34, 0.95)), negro);
-        base.position.y = 0.17;
+        const interior = guardar(new THREE.MeshStandardMaterial({ color: 0x161616, roughness: 0.9 }));
+        const W = 1.25, H = 0.34, D = 0.95, g = 0.03;
+        const pared = (w: number, h: number, d: number, x: number, y: number, z: number) => {
+          const m = new THREE.Mesh(guardar(new THREE.BoxGeometry(w, h, d)), [negro, negro, interior, negro, negro, negro]);
+          m.position.set(x, y, z); objetos.caja.add(m); return m;
+        };
+        pared(W, g, D, 0, g / 2, 0);
+        pared(W, H, g, 0, H / 2, D / 2 - g / 2);
+        pared(W, H, g, 0, H / 2, -D / 2 + g / 2);
+        pared(g, H, D - 2 * g, W / 2 - g / 2, H / 2, 0);
+        pared(g, H, D - 2 * g, -W / 2 + g / 2, H / 2, 0);
+        // la tapa gira desde el borde de atrás
+        tapaGiro.position.set(0, 0.46, -0.495);
         const tapa = new THREE.Mesh(guardar(new THREE.BoxGeometry(1.29, 0.12, 0.99)), negro);
-        tapa.position.y = 0.4;
-        objetos.caja.add(base, tapa);
+        tapa.position.set(0, -0.06, 0.495);
+        tapaGiro.add(tapa);
+        objetos.caja.add(tapaGiro);
         objetos.caja.rotation.y = -0.22;
-        const loader = new GLTFLoader();
-        loader.setMeshoptDecoder(MeshoptDecoder);
-        loader.load("/genesis/sakram-logo.glb", (gl) => {
-          if (cancelled) return;
-          gl.scene.traverse((o: Object3D) => { if ((o as Mesh).isMesh) (o as Mesh).material = cromo; });
-          const b = new THREE.Box3().setFromObject(gl.scene);
-          const s = b.getSize(new THREE.Vector3()), c = b.getCenter(new THREE.Vector3());
-          gl.scene.position.sub(c);
-          const w = new THREE.Group(); w.add(gl.scene);
-          w.scale.setScalar(0.62 / Math.max(s.x, s.y));
-          w.rotation.x = -Math.PI / 2;
-          w.position.y = 0.47 + (s.z * 0.62 / Math.max(s.x, s.y)) / 2;
-          sombra(w);
-          objetos.caja.add(w);
-        });
+
+        const logo = await cargarImagen("/genesis/sakram-logo-blanco.svg");
+        if (cancelled) { renderer.dispose(); cv.remove(); return; }
+        if (logo) {
+          // logo 2D estampado en la tapa (como hot stamping plateado)
+          const lc = document.createElement("canvas");
+          lc.width = lc.height = 512;
+          const lg = lc.getContext("2d")!;
+          lg.fillStyle = "#000"; lg.fillRect(0, 0, 512, 512);
+          lg.drawImage(logo, 36, 36, 440, 440 * (1415 / 1440));
+          const mascara = guardar(new THREE.CanvasTexture(lc));
+          const sello2d = new THREE.Mesh(
+            guardar(new THREE.PlaneGeometry(0.5, 0.5)),
+            guardar(new THREE.MeshPhysicalMaterial({ color: 0xd9d9d4, metalness: 0.9, roughness: 0.28, alphaMap: mascara, alphaTest: 0.5, transparent: false }))
+          );
+          sello2d.rotation.x = -Math.PI / 2;
+          sello2d.userData.sinSombra = true;
+          sello2d.position.set(0, 0.0015, 0.495);
+          tapaGiro.add(sello2d);
+
+          // adentro: papel de seda negro y la carta con el logo
+          const seda = guardar(new THREE.PlaneGeometry(W - 2 * g, D - 2 * g, 40, 30));
+          const sp = seda.attributes.position;
+          for (let i = 0; i < sp.count; i++) {
+            const x = sp.getX(i), y = sp.getY(i);
+            sp.setZ(i, 0.01 * Math.sin(x * 13 + y * 5) + 0.008 * Math.sin(y * 19 - x * 7) + 0.006 * Math.sin((x - y) * 31));
+          }
+          seda.computeVertexNormals();
+          const papelSeda = new THREE.Mesh(seda, guardar(new THREE.MeshPhysicalMaterial({ color: 0x0d0d0d, roughness: 0.45, sheen: 0.6, sheenColor: new THREE.Color(0x333333) })));
+          papelSeda.rotation.x = -Math.PI / 2;
+          papelSeda.position.y = 0.24;
+          const cc = document.createElement("canvas");
+          cc.width = 900; cc.height = 600;
+          const cg = cc.getContext("2d")!;
+          cg.fillStyle = "#ebe5d7"; cg.fillRect(0, 0, 900, 600);
+          for (let i = 0; i < 2500; i++) { cg.fillStyle = `rgba(90,70,40,${Math.random() * 0.05})`; cg.fillRect(Math.random() * 900, Math.random() * 600, 2, 2); }
+          const lt = document.createElement("canvas");
+          lt.width = lt.height = 260;
+          const ltg = lt.getContext("2d")!;
+          ltg.drawImage(logo, 0, 0, 260, 260 * (1415 / 1440));
+          ltg.globalCompositeOperation = "source-in";
+          ltg.fillStyle = "#1a1612"; ltg.fillRect(0, 0, 260, 260);
+          cg.drawImage(lt, 320, 90, 260, 260);
+          cg.fillStyle = "#1a1612"; cg.textAlign = "center";
+          cg.font = "italic 44px Georgia, 'Times New Roman', serif";
+          cg.fillText("We are the promise.", 450, 450);
+          cg.font = "26px Georgia, 'Times New Roman', serif";
+          cg.fillText("N.º ___ / 050", 450, 510);
+          const cartaTex = guardar(new THREE.CanvasTexture(cc));
+          cartaTex.colorSpace = THREE.SRGBColorSpace; cartaTex.anisotropy = 8;
+          const carta = new THREE.Mesh(guardar(new THREE.PlaneGeometry(0.66, 0.44)), guardar(new THREE.MeshStandardMaterial({ map: cartaTex, roughness: 0.9 })));
+          carta.rotation.set(-Math.PI / 2, 0, 0.12);
+          carta.position.set(0.05, 0.262, 0.04);
+          objetos.caja.add(papelSeda, carta);
+        }
       }
 
       // La pluma: estilográfica negra con punta de metal, junto a un tintero
@@ -329,7 +384,7 @@ export default function Mesa3D({ etiquetas, manifiesto, onElegir, onHover, onLis
         manifiesto: new THREE.Vector3(), ofrenda: new THREE.Vector3(), caja: new THREE.Vector3(), pluma: new THREE.Vector3(),
       };
       const fondo: Record<ObjetoMesa, number> = { manifiesto: 1.3, ofrenda: 1.08, caja: 0.95, pluma: 0.85 };
-      const altura: Record<ObjetoMesa, number> = { manifiesto: 0.05, ofrenda: 0.05, caja: 0.5, pluma: 0.3 };
+      const altura: Record<ObjetoMesa, number> = { manifiesto: 0.05, ofrenda: 0.05, caja: 0.46, pluma: 0.3 };
       const centro = new THREE.Vector3(0, 0, 0.1);
       const objetivo = centro.clone();
       const ELEV = Math.asin(0.86), ELEV0 = 0.42, AZ0 = -0.55;
@@ -428,6 +483,8 @@ export default function Mesa3D({ etiquetas, manifiesto, onElegir, onHover, onLis
       const levante: Record<ObjetoMesa, number> = { manifiesto: 0, ofrenda: 0, caja: 0, pluma: 0 };
       let raf = 0, t0 = performance.now(), t = 0, intro = reduce ? 1 : 0, avisado = false, inicio = -1;
       const expo = (x: number) => (x >= 1 ? 1 : 1 - Math.pow(2, -10 * x));
+      const posBase = new THREE.Vector3(), posFoco = new THREE.Vector3(), miraFoco = new THREE.Vector3();
+      let abre = 0, lee = 0;
 
       const frame = (now: number) => {
         raf = requestAnimationFrame(frame);
@@ -445,14 +502,45 @@ export default function Mesa3D({ etiquetas, manifiesto, onElegir, onHover, onLis
         foco.a += (foco.meta - foco.a) * Math.min(1, dt * (foco.meta ? 3.2 : 2.6));
         if (foco.aviso && now >= foco.aviso && foco.k) { foco.aviso = 0; cb.current.onElegir(foco.k); }
         const fa = foco.a * foco.a * (3 - 2 * foco.a);
-        if (foco.k) objetivo.lerpVectors(centro, objetos[foco.k].position, fa); else objetivo.copy(centro);
-        const elev = ELEV0 + (ELEV - ELEV0) * e + fa * 0.12;
+        // pose normal
+        const elev = ELEV0 + (ELEV - ELEV0) * e;
         const az = AZ0 * (1 - e) + (reduce ? 0 : Math.sin(t * 0.21) * 0.02);
-        const d = dist * (1 + (1 - e) * 0.35) * (1 - fa * 0.55) * (1 + (reduce ? 0 : Math.sin(t * 0.33) * 0.008));
-        camera.position.set(Math.sin(az) * Math.cos(elev) * d, Math.sin(elev) * d, Math.cos(az) * Math.cos(elev) * d).add(objetivo);
-        camera.position.x += parallax.x * 0.45 * (1 - fa);
-        camera.position.z += parallax.y * 0.25 * (1 - fa);
+        const d = dist * (1 + (1 - e) * 0.35) * (1 + (reduce ? 0 : Math.sin(t * 0.33) * 0.008));
+        posBase.set(Math.sin(az) * Math.cos(elev) * d, Math.sin(elev) * d, Math.cos(az) * Math.cos(elev) * d).add(centro);
+        posBase.x += parallax.x * 0.45;
+        posBase.z += parallax.y * 0.25;
+        // pose de enfoque
+        if (foco.k) {
+          const o = objetos[foco.k].position, vertical = camera.aspect < 0.9, esc = objetos[foco.k].scale.x;
+          const v = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+          let fe = ELEV + 0.12, fd = dist * 0.45;
+          miraFoco.set(o.x, 0, o.z);
+          if (foco.k === "manifiesto") {
+            // la hoja llena la pantalla, vista desde arriba, para leerla
+            const hw = (1.15 * esc) / 2, hh = (1.6 * esc) / 2;
+            fe = 1.42;
+            fd = Math.max(hh / v, hw / (v * camera.aspect)) * (vertical ? 1.24 : 1.14) + 0.35;
+            miraFoco.set(o.x, 0.35, o.z + hh * (vertical ? 0.16 : 0.05));
+          } else if (foco.k === "caja") {
+            fe = 1.08; fd = dist * (vertical ? 0.5 : 0.42);
+            miraFoco.set(o.x, 0.2, o.z + (vertical ? 0.42 : 0.12));
+          }
+          posFoco.set(0, Math.sin(fe) * fd, Math.cos(fe) * fd).add(miraFoco);
+          camera.position.lerpVectors(posBase, posFoco, fa);
+          objetivo.lerpVectors(centro, miraFoco, fa);
+        } else {
+          camera.position.copy(posBase);
+          objetivo.copy(centro);
+        }
         camera.lookAt(objetivo);
+
+        // la caja se abre cuando la cámara ya está cerca; la hoja sube hacia ti para leerla
+        abre += ((foco.k === "caja" && foco.meta && foco.a > 0.45 ? 1 : 0) - abre) * Math.min(1, dt * (abre < 0.5 ? 2.4 : 3));
+        const ab = abre * abre * (3 - 2 * abre);
+        tapaGiro.rotation.x = -1.95 * ab;
+        tapaGiro.position.y = 0.46 + Math.sin(ab * Math.PI) * 0.02;
+        lee += ((foco.k === "manifiesto" && foco.meta ? 1 : 0) - lee) * Math.min(1, dt * 3);
+        const le = lee * lee * (3 - 2 * lee);
 
         // la vela se enciende y titila
         const titila = reduce ? 1 : 1 + Math.sin(t * 11) * 0.05 + Math.sin(t * 23.3) * 0.04 + (Math.random() - 0.5) * 0.08;
@@ -466,16 +554,22 @@ export default function Mesa3D({ etiquetas, manifiesto, onElegir, onHover, onLis
           const k = (t * 0.11) % 1, vertical = camera.aspect < 0.9;
           manoObj.set(Math.sin(k * Math.PI * 2) * (vertical ? 0.9 : 2.0), 1.25, Math.sin(k * Math.PI * 4) * (vertical ? 1.5 : 0.9));
         }
+        if (foco.k && foco.meta) {
+          const o = objetos[foco.k].position;
+          manoObj.set(o.x + 0.2, foco.k === "manifiesto" ? 1.9 : 1.5, o.z + 0.5);
+        }
         luzMano.position.lerp(manoObj, Math.min(1, dt * 4));
-        luzMano.intensity = 9 * luz * (1 - fa * 0.4);
+        luzMano.intensity = 9 * luz * (1 + le * 0.8 + ab * 0.3);
 
         // objetos: el que tiene el cursor encima se levanta un poco
         (Object.keys(objetos) as ObjetoMesa[]).forEach((k) => {
           const meta = hover === k || (foco.k === k && foco.meta) ? 1 : 0;
           levante[k] += (meta - levante[k]) * Math.min(1, dt * 7);
           const lv = levante[k] * levante[k] * (3 - 2 * levante[k]);
-          objetos[k].position.y = lv * 0.08;
-          objetos[k].rotation.z = lv * 0.035;
+          const sube = k === "manifiesto" ? le * 0.3 : 0;
+          objetos[k].position.y = lv * (k === "caja" ? 0.03 : 0.08) * (1 - (k === "manifiesto" ? le : 0)) + sube;
+          objetos[k].rotation.z = lv * 0.035 * (1 - (k === "manifiesto" ? le : 0)) * (k === "caja" ? 0.3 : 1);
+          if (k === "manifiesto") objetos[k].rotation.y = (objetos[k].userData.giro as number) * (1 - le);
           // etiqueta HTML sobre el objeto
           const lab = etiquetas.current?.[k];
           if (lab) {

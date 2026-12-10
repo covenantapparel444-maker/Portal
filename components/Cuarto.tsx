@@ -49,6 +49,7 @@ const HOJAS: Record<Exclude<Hoja, null>, { titulo: string; texto: string }> = {
 
 export default function Cuarto({ sonido, ir }: { sonido: Sonido; ir: (e: Escena, ancla?: string) => void }) {
   const [hoja, setHoja] = useState<Hoja>(null);
+  const [leyendo, setLeyendo] = useState(false);
   const [modo, setModo] = useState<"cargando" | "3d" | "lista">("cargando");
   const [activo, setActivo] = useState<ObjetoMesa | null>(null);
   const etiquetas = useRef<Record<ObjetoMesa, HTMLElement | null>>({ manifiesto: null, ofrenda: null, caja: null, pluma: null });
@@ -56,11 +57,13 @@ export default function Cuarto({ sonido, ir }: { sonido: Sonido; ir: (e: Escena,
   const [enfoque, setEnfoque] = useState<ObjetoMesa | null>(null);
 
   const objetos: { id: ObjetoMesa; nombre: string; que: string; accion: () => void }[] = [
-    { id: "manifiesto", nombre: "The Manifesto", que: "Lo que firmamos y por qué.", accion: () => setHoja("manifiesto") },
+    { id: "manifiesto", nombre: "The Manifesto", que: "Lo que firmamos y por qué.", accion: () => (modoRef.current === "3d" ? setLeyendo(true) : setHoja("manifiesto")) },
     { id: "ofrenda", nombre: "The Offering", que: "GENESIS, la primera pieza del pacto.", accion: () => ir("pieza") },
     { id: "caja", nombre: "The Box", que: "Lo que llega a tu puerta.", accion: () => setHoja("caja") },
     { id: "pluma", nombre: "The Pen", que: "Elige tu número y firma.", accion: () => ir("pieza", "registro") },
   ];
+  const modoRef = useRef(modo);
+  modoRef.current = modo;
   const accion = useRef(objetos);
   accion.current = objetos;
 
@@ -73,6 +76,7 @@ export default function Cuarto({ sonido, ir }: { sonido: Sonido; ir: (e: Escena,
   };
   const cerrarHoja = () => {
     setHoja(null);
+    setLeyendo(false);
     setEnfoque(null);
     control.current?.volver();
   };
@@ -84,6 +88,13 @@ export default function Cuarto({ sonido, ir }: { sonido: Sonido; ir: (e: Escena,
     const id = window.setTimeout(() => setModo((m) => (m === "cargando" ? "lista" : m)), 10000);
     return () => window.clearTimeout(id);
   }, []);
+
+  useEffect(() => {
+    if (!hoja && !leyendo) return;
+    const f = (e: KeyboardEvent) => { if (e.key === "Escape") cerrarHoja(); };
+    window.addEventListener("keydown", f);
+    return () => window.removeEventListener("keydown", f);
+  });
 
   const h = hoja ? HOJAS[hoja] : null;
 
@@ -112,8 +123,19 @@ export default function Cuarto({ sonido, ir }: { sonido: Sonido; ir: (e: Escena,
       </div>
 
 
+      {leyendo && (
+        <div className="lectura" role="dialog" aria-label="Manifiesto">
+          {/* el texto está en la hoja 3D; aquí queda también para lectores de pantalla */}
+          <p className="sr-only">{MANIFIESTO}</p>
+          <div className="lectura__acciones">
+            <button type="button" className="boton boton--linea" onClick={cerrarHoja}>Volver a la mesa</button>
+            <button type="button" className="boton boton--claro" onClick={() => ir("pieza")}>Ver GENESIS</button>
+          </div>
+        </div>
+      )}
+
       {h && (
-        <div className="hoja" role="dialog" aria-label={h.titulo}>
+        <div className={`hoja hoja--${hoja}${modo === "3d" ? " hoja--sobre3d" : ""}`} role="dialog" aria-label={h.titulo}>
           <div className="hoja__inner">
             <h2 className="display hoja__titulo">{h.titulo}</h2>
             <p className="hoja__texto">{h.texto}</p>
