@@ -116,6 +116,9 @@ export default function Mesa3D({ etiquetas, manifiesto, onElegir, onHover, onLis
       };
       const sombra = (o: Object3D) => o.traverse((m) => { if ((m as Mesh).isMesh) { (m as Mesh).castShadow = !m.userData.sinSombra; (m as Mesh).receiveShadow = true; } });
 
+      const logo = await cargarImagen("/genesis/sakram-logo-blanco.svg");
+      if (cancelled) { renderer.dispose(); cv.remove(); return; }
+
       // El manifiesto: una hoja con el texto real, un poco curvada, con el sello rojo encima
       {
         const c = document.createElement("canvas");
@@ -149,10 +152,28 @@ export default function Mesa3D({ etiquetas, manifiesto, onElegir, onHover, onLis
         hoja.position.y = 0.004;
         const sello = new THREE.Mesh(
           guardar(new THREE.CylinderGeometry(0.12, 0.13, 0.035, 40)),
-          guardar(new THREE.MeshPhysicalMaterial({ color: 0x5c0909, roughness: 0.55, clearcoat: 0.15, clearcoatRoughness: 0.5 }))
+          guardar(new THREE.MeshPhysicalMaterial({ color: 0x420505, roughness: 0.55, clearcoat: 0.15, clearcoatRoughness: 0.5 }))
         );
         sello.position.set(0.4, 0.02, 0.68);
         objetos.manifiesto.add(hoja, sello);
+        if (logo) {
+          // el logo 2D en relieve sobre la cera del sello
+          const bc = document.createElement("canvas");
+          bc.width = bc.height = 256;
+          const bg = bc.getContext("2d")!;
+          bg.fillStyle = "#000"; bg.fillRect(0, 0, 256, 256);
+          bg.filter = "blur(1.5px)";
+          bg.drawImage(logo, 52, 52, 152, 152 * (1415 / 1440));
+          const relieve = guardar(new THREE.CanvasTexture(bc));
+          const cara = new THREE.Mesh(
+            guardar(new THREE.CircleGeometry(0.1, 48)),
+            guardar(new THREE.MeshPhysicalMaterial({ color: 0x420505, roughness: 0.5, clearcoat: 0.2, clearcoatRoughness: 0.4, bumpMap: relieve, bumpScale: 4 }))
+          );
+          cara.rotation.x = -Math.PI / 2;
+          cara.position.set(sello.position.x, sello.position.y + 0.0185, sello.position.z);
+          cara.userData.sinSombra = true;
+          objetos.manifiesto.add(cara);
+        }
         objetos.manifiesto.rotation.y = 0.12;
         objetos.manifiesto.userData.giro = 0.12;
       }
@@ -242,8 +263,6 @@ export default function Mesa3D({ etiquetas, manifiesto, onElegir, onHover, onLis
         objetos.caja.add(tapaGiro);
         objetos.caja.rotation.y = -0.22;
 
-        const logo = await cargarImagen("/genesis/sakram-logo-blanco.svg");
-        if (cancelled) { renderer.dispose(); cv.remove(); return; }
         if (logo) {
           // logo 2D estampado en la tapa (como hot stamping plateado)
           const lc = document.createElement("canvas");
