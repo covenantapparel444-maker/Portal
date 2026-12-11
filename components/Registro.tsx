@@ -64,7 +64,7 @@ export default function Registro({ fase }: { fase: Fase }) {
     }
   };
 
-  const titulo = fase === "sellado" ? "Sealed" : preventa ? "El registro del pacto" : "La lista";
+  const titulo = fase === "sellado" ? "Sealed" : preventa ? "Sign the pact" : "The List";
   const intro =
     fase === "lista"
       ? `${DROP.abre ? `El ${DROP.abre}` : "Cuando abra la preventa"} se abren ${DROP.piezas - DROP.foundersReservadas} números. Quien está en la lista elige primero.`
@@ -131,9 +131,13 @@ export default function Registro({ fase }: { fase: Fase }) {
                     <button key={t} type="button" className="pildora" aria-pressed={talla === t} onClick={() => setTalla(t)}>{t}</button>
                   ))}
                 </div>
-                <p className="aviso num">
-                  Talla {talla}: pecho {medida?.pecho ?? "[__]"} cm, largo {medida?.largo ?? "[__]"} cm. Mateo mide 1,78 m y usa {DROP.tallaMateo}.
-                </p>
+                {/* la guía de tallas solo aparece cuando hay medidas reales */}
+                {medida?.pecho != null && medida?.largo != null && (
+                  <p className="aviso num">
+                    Talla {talla}: pecho {medida.pecho} cm, largo {medida.largo} cm.
+                    {!DROP.tallaMateo.startsWith("[") && ` Mateo mide 1,78 m y usa ${DROP.tallaMateo}.`}
+                  </p>
+                )}
               </div>
 
               <form className="grupo" onSubmit={(e) => { e.preventDefault(); enviar(); }}>
@@ -159,7 +163,7 @@ export default function Registro({ fase }: { fase: Fase }) {
                 ) : (
                   <>
                     <button type="submit" className="boton boton--tinta" disabled={!puedeFirmar || estado === "enviando"} style={{ marginTop: 8 }}>
-                      {estado === "enviando" ? "Firmando…" : preventa ? `Firmar y pagar ${precioTexto()}` : "Entrar a la lista"}
+                      {estado === "enviando" ? "Firmando…" : preventa ? (DROP.precio != null ? `Firmar y pagar ${precioTexto()}` : "Firmar y pagar") : "Entrar a la lista"}
                     </button>
                     <p className="aviso" role="status">
                       {estado === "error"
