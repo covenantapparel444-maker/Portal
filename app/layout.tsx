@@ -7,7 +7,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "GENESIS — THE PACT I · SAKRAM",
-  description: "After the darkness, the sacred pact shall rise again. 50 piezas numeradas. Preventa del 30.11 al 06.12.",
+  description: "After the darkness, the sacred pact shall rise again. 50 piezas numeradas.",
   openGraph: {
     title: "GENESIS — THE PACT I",
     description: "After the darkness, the sacred pact shall rise again.",

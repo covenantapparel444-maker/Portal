@@ -5,11 +5,10 @@ import { CORTES, DROP, TALLAS, pad3, precioTexto, type Fase } from "@/lib/drop";
 
 type Estado = "idle" | "enviando" | "ok" | "error" | "demo";
 
-export default function Registro({ fase }: { fase: Fase }) {
+export default function Registro({ fase, corte, setCorte }: { fase: Fase; corte: string; setCorte: (c: string) => void }) {
   const [tomadas, setTomadas] = useState<number[]>([]);
   const [num, setNum] = useState<number | null>(null);
   const [talla, setTalla] = useState<string>("M");
-  const [corte, setCorte] = useState<string>("tee");
   const [nombre, setNombre] = useState("");
   const [wa, setWa] = useState("");
   const [estado, setEstado] = useState<Estado>("idle");
@@ -118,7 +117,7 @@ export default function Registro({ fase }: { fase: Fase }) {
 
             <div className="compra" style={preventa ? undefined : { marginTop: 0 }}>
               <div className="grupo">
-                <h3 className="grupo__titulo">Corte y talla</h3>
+                <h3 className="grupo__titulo">Prenda y talla</h3>
                 <div className="pildoras">
                   {CORTES.map((c) => (
                     <button key={c.id} type="button" className="pildora" aria-pressed={corte === c.id} onClick={() => setCorte(c.id)}>
