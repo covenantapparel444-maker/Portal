@@ -7,7 +7,7 @@ export default function Pie() {
         <p className="pie__lema">We are the promise.</p>
         <Redes />
       </div>
-      <p className="pie__marca" aria-label="Covenant Studios">COVENANT STUDIOS</p>
+      <p className="pie__marca" aria-label="SAKRAM">SAKRAM</p>
       <div className="pie__abajo meta">
         <nav aria-label="Legal" className="pie__legal">
           <a href="/legal/privacidad">Tratamiento de datos</a>
@@ -15,7 +15,7 @@ export default function Pie() {
           <a href="/legal/cambios">Cambios y devoluciones</a>
           <a href="/portal">Portal</a>
         </nav>
-        <span>© 2026 Covenant Studios. Cajicá, Colombia.</span>
+        <span>SKRM© 2026. Cajicá, Colombia.</span>
       </div>
     </footer>
   );

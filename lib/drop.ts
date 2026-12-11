@@ -14,15 +14,16 @@ export const DROP = {
   fase: (faseEnv && ["lista", "preventa", "sellado"].includes(faseEnv) ? faseEnv : "lista") as Fase,
 
   // Precio en pesos colombianos. Déjalo en null hasta tener la cotización.
-  precio: null as number | null,
+  precio: 120000 as number | null,
 
   piezas: 50,
   foundersReservadas: 15, // líneas 001 a 015
   minimoParaProducir: 15,
 
-  abre: "30.11",
-  cierra: "06.12",
-  entrega: "20 de diciembre",
+  // Fechas de la preventa ("dd.mm"). Vacías hasta tener la fecha nueva: la web no muestra fechas.
+  abre: "",
+  cierra: "",
+  entrega: "",
   anio: "2026",
 
   // Número de WhatsApp con indicativo, solo dígitos. Ej: 573001234567
@@ -36,7 +37,6 @@ export const DROP = {
     S: { pecho: null, largo: null },
     M: { pecho: null, largo: null },
     L: { pecho: null, largo: null },
-    XL: { pecho: null, largo: null },
   } as Record<string, { pecho: number | null; largo: number | null }>,
   tallaMateo: "[TALLA]",
 
@@ -62,10 +62,15 @@ export const DROP = {
     { titulo: "Diez lavadas", texto: "Misma talla, mismo negro.", video: null as string | null },
     { titulo: "El cuello", texto: "Se estira y vuelve a su forma.", video: null as string | null },
   ],
-  gramaje: "[GRAMAJE]",
+  // Las dos prendas del drop. Mientras img sea null se muestra el espacio reservado.
+  prendas: [
+    { id: "tee", nombre: "Oversized Tee", corte: "Hombro caído, largo corto.", img: "/genesis/genesis-front-cut.webp" as string | null, imgAtras: "/genesis/genesis-back-cut.webp" as string | null },
+    { id: "crop", nombre: "Crop Top", corte: "El mismo pacto, en corte crop.", img: null as string | null, imgAtras: null as string | null },
+  ],
+  gramaje: "280g",
 };
 
-export const TALLAS = ["S", "M", "L", "XL"] as const;
+export const TALLAS = ["S", "M", "L"] as const;
 export const CORTES = [
   { id: "tee", label: "OVERSIZED TEE" },
   { id: "crop", label: "CROP TOP" },

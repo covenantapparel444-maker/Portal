@@ -26,7 +26,8 @@ export default function Foto({
           )
         ) : (
           <div className="foto__vacia" role="img" aria-label={`Espacio para: ${alt}`}>
-            <span>{video ? "Video" : "Foto"}: {alt}</span>
+            <img src="/genesis/sakram-logo-blanco.svg" alt="" aria-hidden="true" />
+            <span>{video ? "Video" : "Foto"} · {alt}</span>
           </div>
         )}
       </div>

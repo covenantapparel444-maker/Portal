@@ -30,7 +30,7 @@ const PAGINAS: Record<string, Pagina> = {
       { h: "Quién vende", p: [`${EMPRESA}, ${NIT}, ${DIRECCION}. Contacto: ${CORREO}.`] },
       { h: "Cómo funciona la preventa", li: ["GENESIS se vende en preventa: primero se paga y después se produce.", "Cada pieza está numerada del 001 al 050. Al firmar, el número queda apartado 30 minutos mientras se completa el pago.", "Si al cerrar la preventa no se llega al mínimo de piezas para producir, te devolvemos el 100% de lo pagado.", "Te informamos la fecha estimada de entrega antes de pagar. Si cambia, te avisamos con anticipación."] },
       { h: "Precios y pagos", p: ["Los precios están en pesos colombianos e incluyen los impuestos que apliquen. El envío se cobra aparte y se informa antes de pagar. Los pagos se hacen solo a través de la pasarela de pago indicada en la web."] },
-      { h: "Propiedad intelectual", p: ["Los diseños, el nombre COVENANT STUDIOS, el emblema y los contenidos de esta web pertenecen a Covenant Studios. No pueden copiarse ni usarse con fines comerciales sin autorización."] },
+      { h: "Propiedad intelectual", p: ["Los diseños, el nombre SAKRAM, el emblema y los contenidos de esta web pertenecen a SAKRAM. No pueden copiarse ni usarse con fines comerciales sin autorización."] },
       { h: "Ley aplicable", p: ["Estos términos se rigen por las leyes de Colombia, incluido el Estatuto del Consumidor (Ley 1480 de 2011)."] },
     ],
   },
@@ -53,7 +53,7 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
   const pg = PAGINAS[slug];
-  return { title: pg ? `${pg.titulo} · Covenant Studios` : "Covenant Studios" };
+  return { title: pg ? `${pg.titulo} · SAKRAM` : "SAKRAM" };
 }
 
 export default async function Legal({ params }: { params: Promise<{ slug: string }> }) {
@@ -64,7 +64,7 @@ export default async function Legal({ params }: { params: Promise<{ slug: string
     <main>
       <article className="legal">
         <div className="legal__top">
-          <a href="/#genesis" className="marca" style={{ textDecoration: "none" }}>COVENANT STUDIOS</a>
+          <a href="/#genesis" className="marca" style={{ textDecoration: "none" }}>SAKRAM</a>
           <a href="/#genesis" className="meta">Volver a GENESIS</a>
         </div>
         <h1 className="display">{pg.titulo}</h1>

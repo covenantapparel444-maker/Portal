@@ -1,5 +1,5 @@
 -- ============================================================
--- COVENANT — GENESIS · esquema de base de datos (Supabase)
+-- SAKRAM — GENESIS · esquema de base de datos (Supabase)
 -- Pégalo en Supabase › SQL Editor y ejecútalo una vez.
 -- ============================================================
 

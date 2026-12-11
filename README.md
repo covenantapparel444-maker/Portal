@@ -1,6 +1,6 @@
-# Covenant Studios — Portal
+# SAKRAM — Portal
 
-Web de Covenant en Next.js. Durante el drop, la página de inicio es la experiencia de **GENESIS — THE PACT I**:
+Web de SAKRAM en Next.js. Durante el drop, la página de inicio es la experiencia de **GENESIS — THE PACT I**:
 
 1. **La llamada** (THE SIGNAL): "Unknown Caller — ¿Estás listo?"
 2. **El cuarto** (THE CALL): la mesa del pacto, con luz de vela que sigue el cursor o el dedo.
@@ -44,7 +44,7 @@ Sin Supabase la página funciona en **modo demo**: muestra todo, pero no guarda 
 
 ### Cómo funciona una reserva
 
-- Al firmar, se crea una reserva `pendiente` con la referencia `CVNT-GEN-0XX` y la persona va al link de pago.
+- Al firmar, se crea una reserva `pendiente` con la referencia `SKRM-GEN-0XX` y la persona va al link de pago.
 - La línea queda apartada 30 minutos.
 - Cuando confirmes el pago en la pasarela, cambia la reserva a `pagada` en Supabase (Table Editor › reservas). Las líneas pagadas aparecen como "Firmado".
 - Pide a cada cliente que ponga su referencia en el pago para cruzarlo fácil.

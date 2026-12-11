@@ -23,7 +23,7 @@ export async function POST(req: Request) {
   const check = await sb(`reservas?select=id&numero=eq.${numero}&or=(estado.eq.pagada,and(estado.eq.pendiente,created_at.gt.${desde}))`);
   if (check.ok && (await check.json()).length > 0) return NextResponse.json({ error: "tomada" }, { status: 409 });
 
-  const referencia = `CVNT-GEN-${pad3(numero)}`;
+  const referencia = `SKRM-GEN-${pad3(numero)}`;
   const ins = await sb("reservas", {
     method: "POST",
     headers: { prefer: "return=minimal" },
